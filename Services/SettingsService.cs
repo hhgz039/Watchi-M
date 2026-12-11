@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.IO;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Windows;
 using WatchiM.Models;
@@ -7,89 +9,181 @@ using Screen = System.Windows.Forms.Screen;
 namespace WatchiM.Services;
 
 /// <summary>
-/// Persists application settings to JSON and validates restored window coordinates against active monitors.
+/// Persists application settings atomically to JSON with backup recovery and validates window coordinates.
 /// </summary>
 public sealed class SettingsService
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        WriteIndented = true
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    private readonly string _settingsDir;
     private readonly string _settingsPath;
+    private readonly string _backupPath;
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
+
+    public string? LastLoadWarning { get; private set; }
 
     public SettingsService()
     {
-        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        string dir = Path.Combine(appData, "Watchi M");
-        Directory.CreateDirectory(dir);
-        _settingsPath = Path.Combine(dir, "settings.json");
+        string appData = string.Empty;
+        try { appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); } catch { }
+        if (string.IsNullOrWhiteSpace(appData))
+        {
+            appData = Path.GetTempPath();
+        }
+
+        _settingsDir = Path.Combine(appData, "Watchi M");
+        _settingsPath = Path.Combine(_settingsDir, "settings.json");
+        _backupPath = Path.Combine(_settingsDir, "settings.json.bak");
     }
 
     public AppSettings Load()
     {
+        LastLoadWarning = null;
+        if (!File.Exists(_settingsPath))
+        {
+            if (File.Exists(_backupPath) && TryDeserialize(_backupPath, out AppSettings? fromBak))
+            {
+                LastLoadWarning = "主配置文件缺失，已从备份恢复设置。";
+                return Sanitize(fromBak);
+            }
+            return Sanitize(new AppSettings());
+        }
+
+        if (TryDeserialize(_settingsPath, out AppSettings? loaded))
+        {
+            return Sanitize(loaded);
+        }
+
+        // Preserve corrupted config before attempting backup restoration.
         try
         {
-            if (!File.Exists(_settingsPath))
-                return new AppSettings();
+            string corruptBackup = Path.Combine(_settingsDir, $"settings.json.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}");
+            File.Move(_settingsPath, corruptBackup, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"[SettingsService] Failed to archive corrupted settings: {ex.Message}");
+        }
 
-            string json = File.ReadAllText(_settingsPath);
-            var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
-            if (settings.EqualizerGains == null || settings.EqualizerGains.Length != 10)
-            {
-                settings.EqualizerGains = new double[10];
-            }
-            settings.Volume = Math.Clamp(settings.Volume, 0.0, 1.0);
-            settings.VinylSecondsPerRevolution = Math.Clamp(settings.VinylSecondsPerRevolution, 4.0, 16.0);
-            settings.PlayerScale = Math.Clamp(settings.PlayerScale <= 0 ? 1.0 : settings.PlayerScale, 0.65, 1.60);
-            settings.PlayerFontSize = Math.Clamp(settings.PlayerFontSize <= 0 ? 22.0 : settings.PlayerFontSize, 16.0, 32.0);
-            settings.LyricLineSpacing = Math.Clamp(settings.LyricLineSpacing < 0 ? 5.0 : settings.LyricLineSpacing, 0.0, 18.0);
-            if (!Enum.IsDefined(settings.LyricDisplayMode))
-            {
-                settings.LyricDisplayMode = LyricDisplayMode.Classic;
-            }
-            if (settings.Is3DLyricsEnabled && settings.LyricDisplayMode == LyricDisplayMode.Classic)
-            {
-                settings.LyricDisplayMode = LyricDisplayMode.UltraTilt3D;
-            }
-            if (!Enum.IsDefined(settings.VinylSpindleMode))
-            {
-                settings.VinylSpindleMode = VinylSpindleMode.FrostedCap;
-            }
-            settings.LibraryWidth = Math.Clamp(settings.LibraryWidth <= 0 ? 900 : settings.LibraryWidth, 780, 1800);
-            settings.LibraryHeight = Math.Clamp(settings.LibraryHeight <= 0 ? 580 : settings.LibraryHeight, 520, 1200);
-            settings.LibraryFontSize = Math.Clamp(settings.LibraryFontSize <= 0 ? 13.0 : settings.LibraryFontSize, 11.0, 18.0);
-            if (!Enum.IsDefined(settings.LibrarySortMode))
-            {
-                settings.LibrarySortMode = LibrarySortMode.AddedDate;
-            }
-            settings.LibraryFolders ??= [];
-            return settings;
+        if (File.Exists(_backupPath) && TryDeserialize(_backupPath, out AppSettings? recovered))
+        {
+            LastLoadWarning = "设置文件已损坏（已保留备份），已从上次正常备份恢复。";
+            return Sanitize(recovered);
+        }
+
+        LastLoadWarning = "设置文件已损坏（旧文件已保留），已恢复默认设置。";
+        return Sanitize(new AppSettings());
+    }
+
+    private static bool TryDeserialize(string path, out AppSettings? result)
+    {
+        result = null;
+        try
+        {
+            string json = File.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(json))
+                return false;
+
+            result = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+            return result != null;
         }
         catch
         {
-            return new AppSettings();
+            return false;
         }
     }
 
-    private readonly SemaphoreSlim _saveLock = new(1, 1);
+    private static AppSettings Sanitize(AppSettings? settings)
+    {
+        settings ??= new AppSettings();
+        settings.PlaylistPaths ??= [];
+        settings.PlaylistPaths = settings.PlaylistPaths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        settings.LibraryFolders ??= [];
+        settings.LibraryFolders = settings.LibraryFolders.Where(f => !string.IsNullOrWhiteSpace(f)).ToList();
+        settings.CustomEqualizerPresets ??= [];
+
+        if (settings.EqualizerGains == null || settings.EqualizerGains.Length != 10)
+        {
+            settings.EqualizerGains = new double[10];
+        }
+        else
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                settings.EqualizerGains[i] = SanitizeFinite(settings.EqualizerGains[i], 0.0, -12.0, 12.0);
+            }
+        }
+
+        settings.Volume = SanitizeFinite(settings.Volume, 0.8, 0.0, 1.0);
+        settings.VinylSecondsPerRevolution = SanitizeFinite(settings.VinylSecondsPerRevolution, 8.0, 4.0, 16.0);
+        settings.PlayerScale = SanitizeFinite(settings.PlayerScale, 1.0, 0.65, 1.60);
+        settings.PlayerFontSize = SanitizeFinite(settings.PlayerFontSize, 22.0, 16.0, 32.0);
+        settings.LyricLineSpacing = SanitizeFinite(settings.LyricLineSpacing, 5.0, 0.0, 18.0);
+        settings.Lyrics3DAngle = SanitizeFinite(settings.Lyrics3DAngle, 38.0, -45.0, 65.0, allowNegative: true);
+        settings.LibraryWidth = SanitizeFinite(settings.LibraryWidth, 900.0, 780.0, 1800.0);
+        settings.LibraryHeight = SanitizeFinite(settings.LibraryHeight, 580.0, 520.0, 1200.0);
+        settings.LibraryFontSize = SanitizeFinite(settings.LibraryFontSize, 13.0, 11.0, 18.0);
+
+        if (!Enum.IsDefined(settings.PlaybackMode))
+            settings.PlaybackMode = PlaybackMode.ListLoop;
+        if (!Enum.IsDefined(settings.LyricDisplayMode))
+            settings.LyricDisplayMode = LyricDisplayMode.Classic;
+        if (settings.Is3DLyricsEnabled && settings.LyricDisplayMode == LyricDisplayMode.Classic)
+            settings.LyricDisplayMode = LyricDisplayMode.UltraTilt3D;
+        if (!Enum.IsDefined(settings.VinylSpindleMode))
+            settings.VinylSpindleMode = VinylSpindleMode.FrostedCap;
+        if (!Enum.IsDefined(settings.VinylDisplayMode))
+            settings.VinylDisplayMode = VinylDisplayMode.Classic;
+        if (!Enum.IsDefined(settings.PlayerModelKind))
+            settings.PlayerModelKind = PlayerModelKind.DaFeiYu;
+        if (!Enum.IsDefined(settings.LibrarySortMode))
+            settings.LibrarySortMode = LibrarySortMode.AddedDate;
+        if (!Enum.IsDefined(settings.LibraryLayoutMode))
+            settings.LibraryLayoutMode = LibraryLayoutMode.TwoColumn;
+
+        return settings;
+    }
+
+    private static double SanitizeFinite(double value, double fallback, double min, double max, bool allowNegative = false)
+    {
+        if (!double.IsFinite(value))
+            return fallback;
+        if (!allowNegative && value < 0)
+            return fallback;
+        if (min > 0 && value <= 0)
+            return fallback;
+        return Math.Clamp(value, min, max);
+    }
 
     public void Save(AppSettings settings)
     {
+        string json;
         try
         {
-            string? dir = Path.GetDirectoryName(_settingsPath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            string json = JsonSerializer.Serialize(settings, JsonOptions);
-            File.WriteAllText(_settingsPath, json);
+            json = JsonSerializer.Serialize(settings, JsonOptions);
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore transient disk write issues during shutdown.
+            Trace.WriteLine($"[SettingsService] Serialize failed: {ex.Message}");
+            return;
+        }
+
+        _saveLock.Wait();
+        try
+        {
+            WriteAtomicSettings(json);
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"[SettingsService] Save failed: {ex.Message}");
+        }
+        finally
+        {
+            _saveLock.Release();
         }
     }
 
@@ -98,31 +192,51 @@ public sealed class SettingsService
         string json;
         try
         {
-            string? dir = Path.GetDirectoryName(_settingsPath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
             json = JsonSerializer.Serialize(settings, JsonOptions);
         }
-        catch
+        catch (Exception ex)
         {
+            Trace.WriteLine($"[SettingsService] Serialize failed: {ex.Message}");
             return;
         }
 
         await _saveLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            await File.WriteAllTextAsync(_settingsPath, json).ConfigureAwait(false);
+            await WriteAtomicSettingsAsync(json).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore transient disk write issues.
+            Trace.WriteLine($"[SettingsService] SaveAsync failed: {ex.Message}");
         }
         finally
         {
             _saveLock.Release();
         }
+    }
+
+    private void WriteAtomicSettings(string json)
+    {
+        Directory.CreateDirectory(_settingsDir);
+        string tmp = _settingsPath + ".tmp";
+        File.WriteAllText(tmp, json);
+        if (File.Exists(_settingsPath))
+        {
+            File.Copy(_settingsPath, _backupPath, overwrite: true);
+        }
+        File.Move(tmp, _settingsPath, overwrite: true);
+    }
+
+    private async Task WriteAtomicSettingsAsync(string json)
+    {
+        Directory.CreateDirectory(_settingsDir);
+        string tmp = _settingsPath + ".tmp";
+        await File.WriteAllTextAsync(tmp, json).ConfigureAwait(false);
+        if (File.Exists(_settingsPath))
+        {
+            File.Copy(_settingsPath, _backupPath, overwrite: true);
+        }
+        File.Move(tmp, _settingsPath, overwrite: true);
     }
 
     public static (double Left, double Top) EnsureWithinWorkArea(
@@ -131,39 +245,33 @@ public sealed class SettingsService
         double windowWidth,
         double windowHeight)
     {
-        if (savedLeft.HasValue && savedTop.HasValue &&
-            !double.IsNaN(savedLeft.Value) && !double.IsNaN(savedTop.Value))
-        {
-            var candidate = new Rect(savedLeft.Value, savedTop.Value, windowWidth, windowHeight);
-            foreach (Screen screen in Screen.AllScreens)
-            {
-                var wa = screen.WorkingArea;
-                // Convert physical pixels cautiously: check intersection with virtual screen bounds.
-                var waRect = new Rect(
-                    SystemParameters.VirtualScreenLeft,
-                    SystemParameters.VirtualScreenTop,
-                    SystemParameters.VirtualScreenWidth,
-                    SystemParameters.VirtualScreenHeight);
+        double safeW = double.IsFinite(windowWidth) && windowWidth > 0 ? windowWidth : 800.0;
+        double safeH = double.IsFinite(windowHeight) && windowHeight > 0 ? windowHeight : 320.0;
 
-                if (waRect.IntersectsWith(candidate))
-                {
-                    double clampedX = Math.Clamp(
-                        savedLeft.Value,
-                        SystemParameters.VirtualScreenLeft - windowWidth * 0.35,
-                        SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - windowWidth * 0.65);
-                    double clampedY = Math.Clamp(
-                        savedTop.Value,
-                        SystemParameters.VirtualScreenTop,
-                        SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - windowHeight * 0.65);
-                    return (clampedX, clampedY);
-                }
+        if (savedLeft.HasValue && savedTop.HasValue &&
+            double.IsFinite(savedLeft.Value) && double.IsFinite(savedTop.Value))
+        {
+            var candidate = new Rect(savedLeft.Value, savedTop.Value, safeW, safeH);
+            double vLeft = SystemParameters.VirtualScreenLeft;
+            double vTop = SystemParameters.VirtualScreenTop;
+            double vWidth = Math.Max(safeW, SystemParameters.VirtualScreenWidth);
+            double vHeight = Math.Max(safeH, SystemParameters.VirtualScreenHeight);
+            var virtualBounds = new Rect(vLeft, vTop, vWidth, vHeight);
+
+            if (virtualBounds.IntersectsWith(candidate))
+            {
+                double minX = vLeft - safeW * 0.35;
+                double maxX = Math.Max(minX, vLeft + vWidth - safeW * 0.65);
+                double minY = vTop;
+                double maxY = Math.Max(minY, vTop + vHeight - Math.Min(safeH, vHeight) * 0.65);
+                return (Math.Clamp(savedLeft.Value, minX, maxX), Math.Clamp(savedTop.Value, minY, maxY));
             }
         }
 
         // Default: gracefully centered horizontally, slightly above center vertically on primary work area.
         Rect primary = SystemParameters.WorkArea;
-        double left = primary.Left + (primary.Width - windowWidth) * 0.5;
-        double top = primary.Top + (primary.Height - windowHeight) * 0.42;
+        double left = primary.Left + Math.Max(0, (primary.Width - safeW) * 0.5);
+        double top = primary.Top + Math.Max(0, (primary.Height - safeH) * 0.42);
         return (left, top);
     }
 }

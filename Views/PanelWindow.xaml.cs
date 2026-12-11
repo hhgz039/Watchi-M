@@ -33,18 +33,21 @@ public partial class PanelWindow : Window
     {
         themeService?.AttachToElement(this);
         InitializeComponent();
+        TrayIconService.ApplyWindowIcon(this);
         _viewModel = viewModel;
         _mainViewModel = mainViewModel;
         _lastTabIndex = _viewModel.SelectedTabIndex;
         DataContext = _viewModel;
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.ScrollToTrackRequested += OnScrollToTrackRequested;
         _mainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
         Loaded += (_, _) => SyncPinAndTopmostState();
         LocationChanged += OnPanelLocationChanged;
         Closed += (_, _) =>
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.ScrollToTrackRequested -= OnScrollToTrackRequested;
             _mainViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;
         };
     }
@@ -56,6 +59,12 @@ public partial class PanelWindow : Window
         return spline;
     }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        ShaderAccelerationService.Instance.ApplyToWindow(this);
+    }
+
     public void ShowWithFade(Window owner)
     {
         _ownerWindow = owner;
@@ -63,6 +72,7 @@ public partial class PanelWindow : Window
 
         int version = ++_panelAnimVersion;
         _isFadingOut = false;
+        ClampPanelDimensionsToWorkArea();
         RestoreOrPositionNearOwner(owner);
         if (!IsVisible)
         {
@@ -76,6 +86,7 @@ public partial class PanelWindow : Window
             PanelTranslate.Y = 14.0;
             Show();
         }
+        ShaderAccelerationService.Instance.ApplyToWindow(this);
         SyncPinAndTopmostState();
         Activate();
         _mainViewModel.IsPanelOpen = true;
@@ -89,34 +100,38 @@ public partial class PanelWindow : Window
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
+        ShaderAccelerationService.ConfigureTimeline(fadeIn);
         BeginAnimation(OpacityProperty, fadeIn, HandoffBehavior.SnapshotAndReplace);
     }
 
     /// <summary>
-    /// Synchronizes floating panel pin/topmost state with Win32 Z-order, avoiding Windows owner-band
-    /// Z-order constraints when the floating panel is pinned without the main window being topmost.
+    /// Keeps the floating quick panel non-topmost at all times, detaching Win32 owner-band linkage
+    /// while the player window is topmost so topmost behavior only applies to the player window.
     /// </summary>
     public void SyncPinAndTopmostState()
     {
-        bool shouldTopmost = _viewModel.IsPinned || _mainViewModel.IsTopmost;
-
         if (_ownerWindow != null)
         {
-            Window? desiredOwner = (_mainViewModel.IsTopmost || !_viewModel.IsPinned) ? _ownerWindow : null;
+            Window? desiredOwner = _mainViewModel.IsTopmost ? null : _ownerWindow;
             if (!ReferenceEquals(Owner, desiredOwner))
             {
                 Owner = desiredOwner;
             }
         }
 
-        if (Topmost != shouldTopmost)
+        if (Topmost)
         {
-            Topmost = shouldTopmost;
+            Topmost = false;
         }
 
         if (IsLoaded)
         {
-            DwmGlassHelper.ApplyTopmost(this, shouldTopmost);
+            DwmGlassHelper.ApplyTopmost(this, false);
+        }
+
+        if (_ownerWindow != null && _mainViewModel.IsTopmost && _ownerWindow.IsVisible)
+        {
+            DwmGlassHelper.ApplyTopmost(_ownerWindow, true);
         }
     }
 
@@ -212,6 +227,15 @@ public partial class PanelWindow : Window
         PositionNearOwner(owner);
     }
 
+    private void ClampPanelDimensionsToWorkArea()
+    {
+        Rect workArea = SystemParameters.WorkArea;
+        double maxW = Math.Max(480.0, workArea.Width - 24.0);
+        double maxH = Math.Max(320.0, workArea.Height - 24.0);
+        Width = Math.Min(648.0, maxW);
+        Height = Math.Min(544.0, maxH);
+    }
+
     private void RestoreOrPositionNearOwner(Window owner)
     {
         if (_viewModel.PanelWindowLeft.HasValue && _viewModel.PanelWindowTop.HasValue)
@@ -287,12 +311,8 @@ public partial class PanelWindow : Window
 
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
-        if (_suppressDeactivateAutoHide || _viewModel.IsPinned)
+        if (_suppressDeactivateAutoHide)
         {
-            if ((_viewModel.IsPinned || _mainViewModel.IsTopmost) && IsVisible)
-            {
-                DwmGlassHelper.ApplyTopmost(this, true);
-            }
             return;
         }
 
@@ -324,7 +344,7 @@ public partial class PanelWindow : Window
         }
         finally
         {
-            _suppressDeactivateAutoHide = false;
+            Dispatcher.BeginInvoke(() => _suppressDeactivateAutoHide = false, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
     }
 
@@ -337,8 +357,13 @@ public partial class PanelWindow : Window
         }
         finally
         {
-            _suppressDeactivateAutoHide = false;
+            Dispatcher.BeginInvoke(() => _suppressDeactivateAutoHide = false, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
+    }
+
+    private void OnScrollToTrackRequested(object? sender, TrackItem track)
+    {
+        UiScrollHelper.ScrollItemToCenter(PlaylistBox, _viewModel.Tracks, track);
     }
 
     private void OnPlaylistMouseDoubleClick(object sender, MouseButtonEventArgs e)

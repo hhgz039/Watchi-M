@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -28,11 +29,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private int _activeLyricIndex = -1;
     private bool _lyricsInitializedForTrack;
     private bool _isScrubbing;
+    private int _pendingSeekOps;
     private bool _isUpdatingPositionFromEngine;
     private double _preMuteVolume = 0.8;
     private bool _deferLibraryScaleUpdates;
     private bool _hasPendingLibraryScaleUpdate;
     private CancellationTokenSource? _trackSwitchCts;
+    private long _lastProgressTickStamp;
+    private volatile bool _disposed;
 
     [ObservableProperty]
     private bool _isPlaying;
@@ -127,17 +131,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsClassicLyricsMode))]
+    [NotifyPropertyChangedFor(nameof(IsPerspective3DLyricsMode))]
     [NotifyPropertyChangedFor(nameof(IsUltraTilt3DLyricsMode))]
     [NotifyPropertyChangedFor(nameof(IsLyricsHidden))]
     [NotifyPropertyChangedFor(nameof(IsLyricsVisible))]
     [NotifyPropertyChangedFor(nameof(Is3DLyricsEnabled))]
     private LyricDisplayMode _lyricDisplayMode = LyricDisplayMode.Classic;
 
+    [ObservableProperty]
+    private double _lyrics3DAngle = 38.0;
+
     public bool IsClassicLyricsMode => LyricDisplayMode == LyricDisplayMode.Classic;
+    public bool IsPerspective3DLyricsMode => LyricDisplayMode == LyricDisplayMode.Perspective3D;
     public bool IsUltraTilt3DLyricsMode => LyricDisplayMode == LyricDisplayMode.UltraTilt3D;
     public bool IsLyricsHidden => LyricDisplayMode == LyricDisplayMode.Hidden;
     public bool IsLyricsVisible => LyricDisplayMode != LyricDisplayMode.Hidden;
-    public bool Is3DLyricsEnabled => LyricDisplayMode == LyricDisplayMode.UltraTilt3D;
+    public bool Is3DLyricsEnabled => LyricDisplayMode is LyricDisplayMode.UltraTilt3D or LyricDisplayMode.Perspective3D;
 
     public double? PlayerWindowLeft { get; private set; }
     public double? PlayerWindowTop { get; private set; }
@@ -149,12 +158,38 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(LyricMidOpacity))]
     [NotifyPropertyChangedFor(nameof(LyricOutlineShadowOpacity))]
     [NotifyPropertyChangedFor(nameof(LyricOutlineBlurRadius))]
+    [NotifyPropertyChangedFor(nameof(PreviewLyricGlowOpacity))]
     private bool _isLyricContrastBoostEnabled = true;
 
     public double LyricFarOpacity => IsLyricContrastBoostEnabled ? 0.56 : 0.28;
     public double LyricMidOpacity => IsLyricContrastBoostEnabled ? 0.80 : 0.58;
-    public double LyricOutlineShadowOpacity => IsLyricContrastBoostEnabled ? 0.94 : 0.0;
-    public double LyricOutlineBlurRadius => IsLyricContrastBoostEnabled ? 5.5 : 0.0;
+    public double LyricOutlineShadowOpacity => (IsLyricContrastBoostEnabled && ShaderAccelerationService.Instance.EffectScale > 0.05)
+        ? Math.Round(0.82 * ShaderAccelerationService.Instance.EffectScale, 3)
+        : 0.0;
+    public double PreviewLyricGlowOpacity => IsDarkTheme
+        ? Math.Round(LyricOutlineShadowOpacity * 0.65, 3)
+        : Math.Round(LyricOutlineShadowOpacity * 0.18, 3);
+    public double LyricOutlineBlurRadius => IsLyricContrastBoostEnabled
+        ? Math.Round(3.8 * ShaderAccelerationService.Instance.EffectScale, 2)
+        : 0.0;
+    public double UltraTiltMidBlurRadius => 0.0;
+    public double UltraTiltFarBlurRadius => Math.Round(1.6 * ShaderAccelerationService.Instance.EffectScale, 2);
+
+    private bool _isSuppressingShaderSync;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShaderAccelerationStatusText))]
+    [NotifyPropertyChangedFor(nameof(UseGpuShaderEffects))]
+    [NotifyPropertyChangedFor(nameof(UseSoftwareFallbackEffects))]
+    private bool _isShaderAccelerationEnabled = true;
+
+    public int HardwareRenderTier => ShaderAccelerationService.Instance.RenderTier;
+
+    public bool UseGpuShaderEffects => ShaderAccelerationService.Instance.UseGpuShaderEffects;
+
+    public bool UseSoftwareFallbackEffects => IsShaderAccelerationEnabled && !ShaderAccelerationService.Instance.UseGpuShaderEffects;
+
+    public string ShaderAccelerationStatusText => ShaderAccelerationService.Instance.StatusSummary;
 
     [ObservableProperty]
     private IReadOnlyList<LyricLine> _timedLyrics = Array.Empty<LyricLine>();
@@ -171,12 +206,42 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isSpindleSmartAvoidanceEnabled = true;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsClassicVinylMode))]
+    [NotifyPropertyChangedFor(nameof(IsTilt3DVinylMode))]
+    [NotifyPropertyChangedFor(nameof(IsPulse3DVinylMode))]
+    [NotifyPropertyChangedFor(nameof(IsVinylHidden))]
+    [NotifyPropertyChangedFor(nameof(IsChibiModelVinylMode))]
+    [NotifyPropertyChangedFor(nameof(IsDaFeiYuActive))]
+    [NotifyPropertyChangedFor(nameof(IsMikuActive))]
+    private VinylDisplayMode _vinylDisplayMode = VinylDisplayMode.Classic;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDaFeiYuModelSelected))]
+    [NotifyPropertyChangedFor(nameof(IsMikuModelSelected))]
+    [NotifyPropertyChangedFor(nameof(IsDaFeiYuActive))]
+    [NotifyPropertyChangedFor(nameof(IsMikuActive))]
+    private PlayerModelKind _playerModelKind = PlayerModelKind.DaFeiYu;
+
+    private VinylDisplayMode _lastVisibleVinylMode = VinylDisplayMode.Classic;
+
+    public bool IsClassicVinylMode => VinylDisplayMode == VinylDisplayMode.Classic;
+    public bool IsTilt3DVinylMode => VinylDisplayMode == VinylDisplayMode.Tilt3D;
+    public bool IsPulse3DVinylMode => VinylDisplayMode == VinylDisplayMode.Pulse3D;
+    public bool IsVinylHidden => VinylDisplayMode == VinylDisplayMode.Hidden;
+    public bool IsChibiModelVinylMode => VinylDisplayMode == VinylDisplayMode.ChibiModel;
+    public bool IsDaFeiYuModelSelected => PlayerModelKind == PlayerModelKind.DaFeiYu;
+    public bool IsMikuModelSelected => PlayerModelKind == PlayerModelKind.Miku;
+    public bool IsDaFeiYuActive => IsChibiModelVinylMode && IsDaFeiYuModelSelected;
+    public bool IsMikuActive => IsChibiModelVinylMode && IsMikuModelSelected;
+
     public bool IsFrostedSpindleMode => VinylSpindleMode == VinylSpindleMode.FrostedCap;
     public bool IsSubtleHoleSpindleMode => VinylSpindleMode == VinylSpindleMode.SubtleHole;
     public bool IsHiddenSpindleMode => VinylSpindleMode == VinylSpindleMode.Hidden;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ThemeName))]
+    [NotifyPropertyChangedFor(nameof(PreviewLyricGlowOpacity))]
     private bool _isDarkTheme = true;
 
     public string ThemeName => IsDarkTheme ? "墨璃" : "云璃";
@@ -231,6 +296,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public LibrarySortMode LibrarySortMode { get; set; } = LibrarySortMode.AddedDate;
     public bool LibrarySortDescending { get; set; } = true;
+    public LibraryLayoutMode LibraryLayoutMode { get; set; } = LibraryLayoutMode.TwoColumn;
 
     [ObservableProperty]
     private LyricLine? _prev2Lyric;
@@ -308,13 +374,42 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _audioEngine.PlaybackStateChanged += OnAudioPlaybackStateChanged;
         _audioEngine.TrackEnded += OnAudioTrackEnded;
         _audioEngine.StatusMessageRaised += OnAudioStatusMessageRaised;
+        ShaderAccelerationService.Instance.TelemetryUpdated += OnShaderTelemetryUpdated;
+        ShaderAccelerationService.Instance.SchedulingChanged += OnShaderSchedulingChanged;
 
-        _progressTimer = new DispatcherTimer(DispatcherPriority.Normal)
+        _progressTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromMilliseconds(25)
+            Interval = TimeSpan.FromMilliseconds(ShaderAccelerationService.Instance.ProgressTimerIntervalMs)
         };
         _progressTimer.Tick += OnProgressTick;
-        _progressTimer.Start();
+    }
+
+    partial void OnIsPlayingChanged(bool value)
+    {
+        if (value)
+        {
+            if (!_isScrubbing && _pendingSeekOps == 0)
+            {
+                ApplyPositionAndLyricsFromEngine();
+            }
+            _lastProgressTickStamp = Stopwatch.GetTimestamp();
+            _progressTimer.Interval = TimeSpan.FromMilliseconds(ShaderAccelerationService.Instance.ProgressTimerIntervalMs);
+            if (!_progressTimer.IsEnabled)
+            {
+                _progressTimer.Start();
+            }
+        }
+        else
+        {
+            if (_progressTimer.IsEnabled)
+            {
+                _progressTimer.Stop();
+            }
+            if (!_isScrubbing && _pendingSeekOps == 0)
+            {
+                ApplyPositionAndLyricsFromEngine();
+            }
+        }
     }
 
     public void InitializeFromSettings(AppSettings settings)
@@ -341,14 +436,42 @@ public partial class MainViewModel : ObservableObject, IDisposable
             mode3d = LyricDisplayMode.UltraTilt3D;
         }
         LyricDisplayMode = mode3d;
+        Lyrics3DAngle = Math.Clamp(settings.Lyrics3DAngle, -45.0, 65.0);
         VinylSpindleMode = Enum.IsDefined(settings.VinylSpindleMode) ? settings.VinylSpindleMode : VinylSpindleMode.FrostedCap;
         IsSpindleSmartAvoidanceEnabled = settings.IsSpindleSmartAvoidanceEnabled;
+        VinylDisplayMode vinylMode = Enum.IsDefined(settings.VinylDisplayMode)
+            ? settings.VinylDisplayMode
+            : VinylDisplayMode.Classic;
+        if (settings.IsVinyl3DTiltEnabled && vinylMode == VinylDisplayMode.Classic)
+        {
+            vinylMode = VinylDisplayMode.Tilt3D;
+        }
+        VinylDisplayMode = vinylMode;
+        PlayerModelKind = Enum.IsDefined(settings.PlayerModelKind)
+            ? settings.PlayerModelKind
+            : PlayerModelKind.DaFeiYu;
         IsLyricContrastBoostEnabled = settings.IsLyricContrastBoostEnabled;
+        _isSuppressingShaderSync = true;
+        try
+        {
+            IsShaderAccelerationEnabled = settings.IsShaderAccelerationEnabled;
+        }
+        finally
+        {
+            _isSuppressingShaderSync = false;
+        }
+        ShaderAccelerationService.Instance.Configure(IsShaderAccelerationEnabled);
+        RefreshShaderDerivedProperties();
         _themeService.ApplyLibraryTypographyAndScale(LibraryFontSize, LibraryAutoScale);
         IsDarkTheme = settings.IsDarkTheme;
         _themeService.ApplyTheme(IsDarkTheme, animate: false);
-        LibrarySortMode = settings.LibrarySortMode;
+        LibrarySortMode = Enum.IsDefined(settings.LibrarySortMode)
+            ? settings.LibrarySortMode
+            : LibrarySortMode.AddedDate;
         LibrarySortDescending = settings.LibrarySortDescending;
+        LibraryLayoutMode = Enum.IsDefined(typeof(LibraryLayoutMode), settings.LibraryLayoutMode)
+            ? settings.LibraryLayoutMode
+            : LibraryLayoutMode.TwoColumn;
         IsTopmost = settings.IsTopmost;
         _trayIconService.UpdateTopmostState(IsTopmost);
 
@@ -366,7 +489,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
             settings.Volume);
 
         RefreshEmptyLyrics();
-        _ = RestoreSavedPlaylistAsync(settings.PlaylistPaths, settings.CurrentTrackPath);
+        _ = RestoreSavedPlaylistSafeAsync(settings.PlaylistPaths ?? [], settings.CurrentTrackPath);
+    }
+
+    private async Task RestoreSavedPlaylistSafeAsync(List<string> savedPaths, string? currentTrackPath)
+    {
+        try
+        {
+            await RestoreSavedPlaylistAsync(savedPaths, currentTrackPath).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Application.Current?.Dispatcher.BeginInvoke(() =>
+                ShowNotification($"恢复上次播放列表失败：{ex.Message}"));
+        }
     }
 
     private async Task RestoreSavedPlaylistAsync(List<string> savedPaths, string? currentTrackPath)
@@ -453,15 +592,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
             LyricLineSpacing = LyricLineSpacing,
             Is3DLyricsEnabled = Is3DLyricsEnabled,
             LyricDisplayMode = LyricDisplayMode,
+            Lyrics3DAngle = Lyrics3DAngle,
             VinylSpindleMode = VinylSpindleMode,
             IsSpindleSmartAvoidanceEnabled = IsSpindleSmartAvoidanceEnabled,
+            IsVinyl3DTiltEnabled = VinylDisplayMode is VinylDisplayMode.Tilt3D or VinylDisplayMode.Pulse3D,
+            VinylDisplayMode = VinylDisplayMode,
+            PlayerModelKind = PlayerModelKind,
+            IsShaderAccelerationEnabled = IsShaderAccelerationEnabled,
             IsLyricContrastBoostEnabled = IsLyricContrastBoostEnabled,
             LibraryWidth = LibraryWidth,
             LibraryHeight = LibraryHeight,
             LibraryFontSize = LibraryFontSize,
             IsDarkTheme = IsDarkTheme,
             LibrarySortMode = LibrarySortMode,
-            LibrarySortDescending = LibrarySortDescending
+            LibrarySortDescending = LibrarySortDescending,
+            LibraryLayoutMode = LibraryLayoutMode
         };
     }
 
@@ -481,6 +626,52 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         _themeService.ApplyTheme(value, animate: true);
         PersistStateRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    partial void OnIsShaderAccelerationEnabledChanged(bool value)
+    {
+        if (_isSuppressingShaderSync)
+            return;
+
+        ShaderAccelerationService.Instance.Configure(value);
+        RefreshShaderDerivedProperties();
+        PersistStateRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnShaderTelemetryUpdated(object? sender, bool effectChanged)
+    {
+        if (_disposed)
+            return;
+
+        OnPropertyChanged(nameof(ShaderAccelerationStatusText));
+        if (effectChanged)
+        {
+            RefreshShaderDerivedProperties();
+        }
+    }
+
+    private void OnShaderSchedulingChanged(object? sender, EventArgs e)
+    {
+        if (_disposed)
+            return;
+
+        int targetMs = ShaderAccelerationService.Instance.ProgressTimerIntervalMs;
+        if ((int)_progressTimer.Interval.TotalMilliseconds != targetMs)
+        {
+            _progressTimer.Interval = TimeSpan.FromMilliseconds(targetMs);
+        }
+    }
+
+    private void RefreshShaderDerivedProperties()
+    {
+        OnPropertyChanged(nameof(ShaderAccelerationStatusText));
+        OnPropertyChanged(nameof(UseGpuShaderEffects));
+        OnPropertyChanged(nameof(UseSoftwareFallbackEffects));
+        OnPropertyChanged(nameof(LyricOutlineShadowOpacity));
+        OnPropertyChanged(nameof(PreviewLyricGlowOpacity));
+        OnPropertyChanged(nameof(LyricOutlineBlurRadius));
+        OnPropertyChanged(nameof(UltraTiltMidBlurRadius));
+        OnPropertyChanged(nameof(UltraTiltFarBlurRadius));
     }
 
     public void RequestPersistState()
@@ -548,6 +739,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
         PersistStateRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    partial void OnLyrics3DAngleChanged(double value)
+    {
+        double clamped = Math.Clamp(Math.Round(value, 1), -45.0, 65.0);
+        if (Math.Abs(clamped - value) > 0.001)
+        {
+            Lyrics3DAngle = clamped;
+            return;
+        }
+        PersistStateRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void ResetLyrics3DAngle()
+    {
+        Lyrics3DAngle = 38.0;
+    }
+
     [RelayCommand]
     private void SelectLyricDisplayMode(string modeStr)
     {
@@ -576,6 +784,60 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnIsSpindleSmartAvoidanceEnabledChanged(bool value)
     {
         PersistStateRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    partial void OnVinylDisplayModeChanged(VinylDisplayMode value)
+    {
+        if (value != VinylDisplayMode.Hidden)
+        {
+            _lastVisibleVinylMode = value;
+        }
+        PersistStateRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    partial void OnPlayerModelKindChanged(PlayerModelKind value)
+    {
+        PersistStateRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void SelectPlayerModel(string kindStr)
+    {
+        if (int.TryParse(kindStr, out int k) && Enum.IsDefined((PlayerModelKind)k))
+        {
+            PlayerModelKind = (PlayerModelKind)k;
+            VinylDisplayMode = VinylDisplayMode.ChibiModel;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleHideVinyl()
+    {
+        VinylDisplayMode = IsVinylHidden
+            ? (_lastVisibleVinylMode == VinylDisplayMode.Hidden ? VinylDisplayMode.Classic : _lastVisibleVinylMode)
+            : VinylDisplayMode.Hidden;
+    }
+
+    [RelayCommand]
+    private void ToggleChibiModel()
+    {
+        if (IsChibiModelVinylMode)
+        {
+            VinylDisplayMode = VinylDisplayMode.Classic;
+        }
+        else
+        {
+            VinylDisplayMode = VinylDisplayMode.ChibiModel;
+        }
+    }
+
+    [RelayCommand]
+    private void SelectVinylDisplayMode(string modeStr)
+    {
+        if (int.TryParse(modeStr, out int m) && Enum.IsDefined((VinylDisplayMode)m))
+        {
+            VinylDisplayMode = (VinylDisplayMode)m;
+        }
     }
 
     [RelayCommand]
@@ -617,7 +879,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void ImportAndPlayPaths(IEnumerable<string> paths, bool autoPlay = true)
     {
-        _ = ImportAndPlayPathsAsync(paths.ToList(), autoPlay);
+        RunFireAndForgetSafe(ImportAndPlayPathsAsync(paths.ToList(), autoPlay), "导入音频");
     }
 
     public async Task ImportAndPlayPathsAsync(IReadOnlyList<string> pathList, bool autoPlay = true)
@@ -638,12 +900,28 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void LoadLrcFromFile(string lrcPath)
     {
-        _ = LoadLrcFromFileAsync(lrcPath);
+        RunFireAndForgetSafe(LoadLrcFromFileAsync(lrcPath), "加载歌词");
+    }
+
+    private void RunFireAndForgetSafe(Task task, string operationName)
+    {
+        _ = task.ContinueWith(
+            t =>
+            {
+                if (_disposed)
+                    return;
+                string msg = t.Exception?.GetBaseException().Message ?? "未知错误";
+                Application.Current?.Dispatcher.BeginInvoke(() => ShowNotification($"{operationName}失败：{msg}"));
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
     }
 
     public async Task LoadLrcFromFileAsync(string lrcPath)
     {
-        IReadOnlyList<LyricLine> loaded = await Task.Run(() => LrcParserService.LoadFromLrcFile(lrcPath, DurationTime));
+        TimeSpan effectiveDuration = _audioEngine.TotalTime > TimeSpan.Zero ? _audioEngine.TotalTime : DurationTime;
+        IReadOnlyList<LyricLine> loaded = await Task.Run(() => LrcParserService.LoadFromLrcFile(lrcPath, effectiveDuration));
         if (loaded.Count > 0)
         {
             _lyrics = loaded;
@@ -652,7 +930,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ActiveTimedLyricIndex = -1;
             _lyricsInitializedForTrack = false;
             HasTimedLyrics = true;
-            UpdateLyricsForPosition(PositionTime, forceNotify: true);
+            TimeSpan syncPos = _audioEngine.IsLoaded && !_isScrubbing
+                ? _audioEngine.CurrentTime
+                : PositionTime;
+            UpdateLyricsForPosition(syncPos, forceNotify: true);
         }
     }
 
@@ -661,31 +942,52 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _ = PlayTrackAsync(track);
     }
 
+    private CancellationToken ReplaceTrackSwitchCts()
+    {
+        var next = new CancellationTokenSource();
+        CancellationTokenSource? previous = Interlocked.Exchange(ref _trackSwitchCts, next);
+        DisposeCtsSafely(previous);
+        return next.Token;
+    }
+
+    private void CancelAndDisposeTrackSwitchCts()
+    {
+        CancellationTokenSource? current = Interlocked.Exchange(ref _trackSwitchCts, null);
+        DisposeCtsSafely(current);
+    }
+
+    private static void DisposeCtsSafely(CancellationTokenSource? cts)
+    {
+        if (cts == null)
+            return;
+
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
+        try { cts.Dispose(); } catch (ObjectDisposedException) { }
+    }
+
     private async Task PlayTrackAsync(TrackItem track)
     {
-        _trackSwitchCts?.Cancel();
-        _trackSwitchCts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _trackSwitchCts = cts;
-        CancellationToken ct = cts.Token;
+        if (_disposed)
+            return;
+
+        CancellationToken ct = ReplaceTrackSwitchCts();
         Dispatcher uiDispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
 
         _playlistService.SetCurrentTrack(track);
         CurrentTrack = track;
         DurationTime = track.Duration;
         DurationSeconds = Math.Max(1.0, track.Duration.TotalSeconds);
-        PositionTime = TimeSpan.Zero;
-        PositionSeconds = 0;
+        SetDisplayedPosition(TimeSpan.Zero, 0, updateTime: true, updateSlider: true);
 
         try
         {
             bool exists = await Task.Run(() => File.Exists(track.FilePath), ct).ConfigureAwait(false);
-            if (ct.IsCancellationRequested)
+            if (ct.IsCancellationRequested || _disposed)
                 return;
 
             await uiDispatcher.InvokeAsync(async () =>
             {
-                if (ct.IsCancellationRequested)
+                if (ct.IsCancellationRequested || _disposed)
                     return;
 
                 if (!exists)
@@ -695,9 +997,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 }
 
                 Task presentationTask = PrepareTrackPresentationAsync(track, ct);
-                // Execute MediaFoundation & WasapiOut init on MTA ThreadPool thread so UI stays non-blocking and COM never deadlocks
-                await Task.Run(() => _audioEngine.LoadAndPlay(track.FilePath, autoPlay: true, track.SampleRate, track.BitsPerSample), ct);
-                if (ct.IsCancellationRequested)
+                try
+                {
+                    // Execute MediaFoundation & WasapiOut init on MTA ThreadPool thread so UI stays non-blocking and COM never deadlocks.
+                    await Task.Run(() => _audioEngine.LoadAndPlay(track.FilePath, autoPlay: true, track.SampleRate, track.BitsPerSample), ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    ShowNotification($"播放失败：{ex.Message}");
+                    return;
+                }
+
+                if (ct.IsCancellationRequested || _disposed)
                     return;
 
                 if (_audioEngine.TotalTime > TimeSpan.Zero)
@@ -707,16 +1022,65 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 }
 
                 await presentationTask;
-                if (!ct.IsCancellationRequested)
+                if (!ct.IsCancellationRequested && !_disposed)
                 {
+                    ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: false);
                     PersistStateRequested?.Invoke(this, EventArgs.Empty);
                 }
-            });
+            }).Task.Unwrap();
         }
         catch (OperationCanceledException)
         {
             // Superseded by a newer rapid track switch.
         }
+        catch (ObjectDisposedException)
+        {
+            // Ignored during application teardown.
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                ShowNotification($"切歌失败：{ex.Message}");
+            }
+        }
+    }
+
+    public async Task<bool> QueueTrackNextAsync(string filePath, LibrarySong? metadataHint = null)
+    {
+        TrackItem? prepared = await Task.Run(() => _playlistService.CreateTrackFromFileOrHint(filePath, metadataHint));
+        if (prepared == null)
+        {
+            ShowNotification($"文件不存在或格式不支持：{Path.GetFileName(filePath)}");
+            return false;
+        }
+
+        Dispatcher uiDispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+        bool queued = false;
+        await uiDispatcher.InvokeAsync(async () =>
+        {
+            (TrackItem? track, bool isAlreadyPlaying) = _playlistService.QueueAsNextTrack(prepared);
+            if (track == null)
+                return;
+
+            queued = true;
+            if (isAlreadyPlaying)
+            {
+                ShowNotification($"当前正在播放：{track.DisplayTitle}");
+                return;
+            }
+
+            if (CurrentTrack == null)
+            {
+                _playlistService.SetCurrentTrack(track);
+                await PrepareTrackPresentationAsync(track, CancellationToken.None);
+            }
+
+            PersistStateRequested?.Invoke(this, EventArgs.Empty);
+            ShowNotification($"下一首将播放：{track.DisplayTitle}");
+        }).Task.Unwrap();
+
+        return queued;
     }
 
     public bool EnqueueTrack(string filePath)
@@ -727,40 +1091,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task<bool> EnqueueTrackAsync(string filePath)
     {
-        (TrackItem? track, bool added) = await Task.Run(() => _playlistService.EnqueueFile(filePath));
-        if (track == null)
-            return false;
-
-        if (CurrentTrack == null)
-        {
-            _playlistService.SetCurrentTrack(track);
-            await PrepareTrackPresentationAsync(track, CancellationToken.None);
-        }
-
-        PersistStateRequested?.Invoke(this, EventArgs.Empty);
-        ShowNotification(added ? $"已加入播放队列：{track.DisplayTitle}" : $"已在播放队列中：{track.DisplayTitle}");
-        return true;
+        return await QueueTrackNextAsync(filePath);
     }
 
     public void BeginScrub()
     {
         _isScrubbing = true;
+        ShaderAccelerationService.Instance.NotifyUserInteraction(1000);
     }
 
     public void UpdateScrubPreview(double seconds)
     {
-        double clamped = Math.Clamp(seconds, 0, Math.Max(1, DurationSeconds));
+        ShaderAccelerationService.Instance.NotifyUserInteraction(900);
+        double safeSeconds = double.IsFinite(seconds) ? seconds : 0;
+        double clamped = Math.Clamp(safeSeconds, 0, Math.Max(1, DurationSeconds));
         var previewTime = TimeSpan.FromSeconds(clamped);
-        _isUpdatingPositionFromEngine = true;
-        try
-        {
-            PositionSeconds = clamped;
-            PositionTime = previewTime;
-        }
-        finally
-        {
-            _isUpdatingPositionFromEngine = false;
-        }
+        SetDisplayedPosition(previewTime, clamped, updateTime: true, updateSlider: true);
         UpdateLyricsForPosition(previewTime, forceNotify: false);
     }
 
@@ -772,40 +1118,70 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private async Task EndScrubAsync(double seconds)
     {
         _isScrubbing = false;
-        if (CurrentTrack == null)
+        double safeSeconds = double.IsFinite(seconds) ? Math.Max(0, seconds) : 0;
+        await SeekToPositionAsync(TimeSpan.FromSeconds(safeSeconds), startPlaybackIfUnloaded: false);
+    }
+
+    private async Task SeekToPositionAsync(TimeSpan requestedPosition, bool startPlaybackIfUnloaded)
+    {
+        if (CurrentTrack == null || _disposed)
             return;
 
         TrackItem track = CurrentTrack;
-        if (!_audioEngine.IsLoaded)
-        {
-            await Task.Run(() => _audioEngine.LoadAndPlay(track.FilePath, autoPlay: false, track.SampleRate, track.BitsPerSample));
-        }
-
-        TimeSpan effectiveTotal = _audioEngine.TotalTime > TimeSpan.Zero ? _audioEngine.TotalTime : DurationTime;
-        if (effectiveTotal > TimeSpan.Zero)
-        {
-            DurationTime = effectiveTotal;
-            DurationSeconds = Math.Max(1.0, effectiveTotal.TotalSeconds);
-        }
-
-        double maxSec = effectiveTotal.TotalSeconds > 0.3
-            ? effectiveTotal.TotalSeconds - 0.25
-            : Math.Max(0.0, effectiveTotal.TotalSeconds);
-        var target = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, maxSec));
-
-        _isUpdatingPositionFromEngine = true;
+        _pendingSeekOps++;
         try
         {
-            PositionTime = target;
-            PositionSeconds = target.TotalSeconds;
+            bool wasUnloaded = !_audioEngine.IsLoaded;
+            if (wasUnloaded)
+            {
+                await Task.Run(() => _audioEngine.LoadAndPlay(track.FilePath, autoPlay: false, track.SampleRate, track.BitsPerSample));
+                if (!ReferenceEquals(CurrentTrack, track) || _disposed)
+                    return;
+            }
+
+            TimeSpan effectiveTotal = _audioEngine.TotalTime > TimeSpan.Zero ? _audioEngine.TotalTime : DurationTime;
+            if (effectiveTotal > TimeSpan.Zero)
+            {
+                DurationTime = effectiveTotal;
+                DurationSeconds = Math.Max(1.0, effectiveTotal.TotalSeconds);
+            }
+
+            double maxSec = effectiveTotal.TotalSeconds > 0.3
+                ? effectiveTotal.TotalSeconds - 0.25
+                : Math.Max(0.0, effectiveTotal.TotalSeconds);
+            TimeSpan target = requestedPosition < TimeSpan.Zero
+                ? TimeSpan.Zero
+                : (effectiveTotal > TimeSpan.Zero && requestedPosition.TotalSeconds > maxSec
+                    ? TimeSpan.FromSeconds(maxSec)
+                    : requestedPosition);
+
+            SetDisplayedPosition(target, target.TotalSeconds, updateTime: true, updateSlider: true);
+            UpdateLyricsForPosition(target, forceNotify: true);
+
+            await _audioEngine.SeekAsync(target);
+            if (!ReferenceEquals(CurrentTrack, track) || _disposed)
+                return;
+
+            if (wasUnloaded && startPlaybackIfUnloaded)
+            {
+                await Task.Run(() => _audioEngine.Play());
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                ShowNotification($"进度跳转失败：{ex.Message}");
+            }
         }
         finally
         {
-            _isUpdatingPositionFromEngine = false;
+            _pendingSeekOps = Math.Max(0, _pendingSeekOps - 1);
+            if (_pendingSeekOps == 0 && !_isScrubbing && !_disposed && ReferenceEquals(CurrentTrack, track) && _audioEngine.IsLoaded)
+            {
+                ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: true);
+            }
         }
-        UpdateLyricsForPosition(target, forceNotify: true);
-
-        await _audioEngine.SeekAsync(target);
     }
 
     partial void OnPositionSecondsChanged(double value)
@@ -815,13 +1191,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         if (_isScrubbing)
         {
-            PositionTime = TimeSpan.FromSeconds(Math.Clamp(value, 0, Math.Max(1.0, DurationSeconds)));
+            double safe = double.IsFinite(value) ? value : 0.0;
+            PositionTime = TimeSpan.FromSeconds(Math.Clamp(safe, 0, Math.Max(1.0, DurationSeconds)));
         }
     }
 
     [RelayCommand]
     private async Task TogglePlayPauseAsync()
     {
+        if (_disposed)
+            return;
+
         if (CurrentTrack == null)
         {
             if (_playlistService.Tracks.Count > 0)
@@ -836,13 +1216,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
 
         TrackItem track = CurrentTrack;
-        if (!_audioEngine.IsLoaded)
+        try
         {
-            await Task.Run(() => _audioEngine.LoadAndPlay(track.FilePath, autoPlay: true, track.SampleRate, track.BitsPerSample));
-            return;
-        }
+            if (!_audioEngine.IsLoaded)
+            {
+                await Task.Run(() => _audioEngine.LoadAndPlay(track.FilePath, autoPlay: true, track.SampleRate, track.BitsPerSample));
+                return;
+            }
 
-        await Task.Run(() => _audioEngine.TogglePlayPause());
+            await Task.Run(() => _audioEngine.TogglePlayPause());
+        }
+        catch (Exception ex)
+        {
+            ShowNotification($"播放控制失败：{ex.Message}");
+        }
     }
 
     [RelayCommand]
@@ -969,16 +1356,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (line == null || CurrentTrack == null)
             return;
 
-        TrackItem track = CurrentTrack;
-        if (!_audioEngine.IsLoaded)
-        {
-            await Task.Run(() => _audioEngine.LoadAndPlay(track.FilePath, autoPlay: true, track.SampleRate, track.BitsPerSample));
-        }
-
-        PositionTime = line.Time;
-        PositionSeconds = line.Time.TotalSeconds;
-        UpdateLyricsForPosition(line.Time, forceNotify: true);
-        await _audioEngine.SeekAsync(line.Time);
+        await SeekToPositionAsync(line.Time, startPlaybackIfUnloaded: true);
     }
 
     [RelayCommand]
@@ -1022,6 +1400,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnVolumeChanged(double value)
     {
+        if (!double.IsFinite(value))
+        {
+            Volume = 0.8;
+            return;
+        }
+
         double clamped = Math.Clamp(value, 0.0, 1.0);
         if (Math.Abs(clamped - value) > 0.0001)
         {
@@ -1046,8 +1430,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
         CurrentTrack = track;
         DurationTime = track.Duration;
         DurationSeconds = Math.Max(1.0, track.Duration.TotalSeconds);
-        PositionTime = TimeSpan.Zero;
-        PositionSeconds = 0;
+        SetDisplayedPosition(TimeSpan.Zero, 0, updateTime: true, updateSlider: true);
+
+        // Reset stale lyrics from any previous track before background metadata/LRC loading runs.
+        _lyrics = Array.Empty<LyricLine>();
+        TimedLyrics = _lyrics;
+        _activeLyricIndex = -1;
+        ActiveTimedLyricIndex = -1;
+        _lyricsInitializedForTrack = false;
+        HasTimedLyrics = false;
+        UpdateLyricsForPosition(TimeSpan.Zero, forceNotify: false);
 
         (ImageSource? cover, IReadOnlyList<LyricLine> lyrics) = await Task.Run(() =>
         {
@@ -1072,15 +1464,44 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ActiveTimedLyricIndex = -1;
         _lyricsInitializedForTrack = false;
         HasTimedLyrics = _lyrics.Count > 0;
-        TimeSpan syncPos = _audioEngine.IsLoaded ? _audioEngine.CurrentTime : TimeSpan.Zero;
-        UpdateLyricsForPosition(syncPos, forceNotify: false);
+        TimeSpan syncPos = _audioEngine.IsLoaded && !_isScrubbing ? _audioEngine.CurrentTime : TimeSpan.Zero;
+        UpdateLyricsForPosition(syncPos, forceNotify: true);
 
         _trayIconService.UpdateTooltip($"Watchi M - {track.DisplayTitle}");
     }
 
     private void OnProgressTick(object? sender, EventArgs e)
     {
+        long now = Stopwatch.GetTimestamp();
+        if (_lastProgressTickStamp > 0)
+        {
+            double elapsedMs = (now - _lastProgressTickStamp) * 1000.0 / Stopwatch.Frequency;
+            double lagMs = elapsedMs - _progressTimer.Interval.TotalMilliseconds;
+            if (lagMs > 0)
+            {
+                ShaderAccelerationService.Instance.ReportUiDispatchLag(lagMs);
+            }
+        }
+        _lastProgressTickStamp = now;
+
+        int desiredMs = ShaderAccelerationService.Instance.ProgressTimerIntervalMs;
+        if ((int)_progressTimer.Interval.TotalMilliseconds != desiredMs)
+        {
+            _progressTimer.Interval = TimeSpan.FromMilliseconds(desiredMs);
+        }
+
         if (!_audioEngine.IsLoaded)
+            return;
+
+        if (!_audioEngine.IsPlaying || _isScrubbing || _pendingSeekOps > 0)
+            return;
+
+        ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: false);
+    }
+
+    private void ApplyPositionAndLyricsFromEngine(bool forceNotifyLyrics = false)
+    {
+        if (!_audioEngine.IsLoaded || CurrentTrack == null)
             return;
 
         TimeSpan total = _audioEngine.TotalTime;
@@ -1090,22 +1511,40 @@ public partial class MainViewModel : ObservableObject, IDisposable
             DurationSeconds = Math.Max(1.0, total.TotalSeconds);
         }
 
-        if (!_audioEngine.IsPlaying || _isScrubbing)
-            return;
-
         TimeSpan pos = _audioEngine.CurrentTime;
         double posSec = Math.Clamp(pos.TotalSeconds, 0, Math.Max(1.0, DurationSeconds));
+        bool secondChanged = (long)pos.TotalSeconds != (long)PositionTime.TotalSeconds;
+        bool sliderMoved = Math.Abs(posSec - PositionSeconds) >= 0.04;
+
+        if (forceNotifyLyrics || secondChanged || sliderMoved)
+        {
+            SetDisplayedPosition(
+                pos,
+                posSec,
+                updateTime: forceNotifyLyrics || secondChanged,
+                updateSlider: forceNotifyLyrics || sliderMoved);
+        }
+        UpdateLyricsForPosition(pos, forceNotify: forceNotifyLyrics);
+    }
+
+    private void SetDisplayedPosition(TimeSpan pos, double posSec, bool updateTime, bool updateSlider)
+    {
         _isUpdatingPositionFromEngine = true;
         try
         {
-            PositionTime = pos;
-            PositionSeconds = posSec;
+            if (updateTime)
+            {
+                PositionTime = pos;
+            }
+            if (updateSlider)
+            {
+                PositionSeconds = posSec;
+            }
         }
         finally
         {
             _isUpdatingPositionFromEngine = false;
         }
-        UpdateLyricsForPosition(pos, forceNotify: false);
     }
 
     private void UpdateLyricsForPosition(TimeSpan position, bool forceNotify = false)
@@ -1201,13 +1640,28 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnAudioPlaybackStateChanged(object? sender, bool playing)
     {
-        Application.Current?.Dispatcher.BeginInvoke(() => IsPlaying = playing);
+        if (_disposed)
+            return;
+
+        Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            if (!_disposed)
+            {
+                IsPlaying = playing;
+            }
+        });
     }
 
     private void OnAudioTrackEnded(object? sender, EventArgs e)
     {
+        if (_disposed)
+            return;
+
         Application.Current?.Dispatcher.BeginInvoke(() =>
         {
+            if (_disposed)
+                return;
+
             TrackItem? next = _playlistService.GetNextTrack(PlaybackMode, IsShuffleEnabled, isAutoAdvance: true);
             if (next != null)
             {
@@ -1224,23 +1678,36 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnAudioStatusMessageRaised(object? sender, string message)
     {
+        if (_disposed)
+            return;
+
         Application.Current?.Dispatcher.BeginInvoke(() => ShowNotification(message));
     }
 
     private void ShowNotification(string message)
     {
+        if (_disposed)
+            return;
+
         StatusNotification = message;
         _trayIconService.ShowBalloon("Watchi M 音频提示", message);
     }
 
+    public void ShowTransientNotification(string message) => ShowNotification(message);
+
     public void Dispose()
     {
-        _trackSwitchCts?.Cancel();
-        _trackSwitchCts?.Dispose();
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        CancelAndDisposeTrackSwitchCts();
         _progressTimer.Stop();
         _progressTimer.Tick -= OnProgressTick;
         _audioEngine.PlaybackStateChanged -= OnAudioPlaybackStateChanged;
         _audioEngine.TrackEnded -= OnAudioTrackEnded;
         _audioEngine.StatusMessageRaised -= OnAudioStatusMessageRaised;
+        ShaderAccelerationService.Instance.TelemetryUpdated -= OnShaderTelemetryUpdated;
+        ShaderAccelerationService.Instance.SchedulingChanged -= OnShaderSchedulingChanged;
     }
 }

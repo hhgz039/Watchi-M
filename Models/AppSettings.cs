@@ -32,14 +32,20 @@ public sealed class AppSettings
     public double LyricLineSpacing { get; set; } = 5.0;
     public bool Is3DLyricsEnabled { get; set; }
     public LyricDisplayMode LyricDisplayMode { get; set; } = LyricDisplayMode.Classic;
+    public double Lyrics3DAngle { get; set; } = 38.0;
     public bool IsLyricContrastBoostEnabled { get; set; } = true;
     public VinylSpindleMode VinylSpindleMode { get; set; } = VinylSpindleMode.FrostedCap;
     public bool IsSpindleSmartAvoidanceEnabled { get; set; } = true;
+    public bool IsVinyl3DTiltEnabled { get; set; }
+    public VinylDisplayMode VinylDisplayMode { get; set; } = VinylDisplayMode.Classic;
+    public PlayerModelKind PlayerModelKind { get; set; } = PlayerModelKind.DaFeiYu;
+    public bool IsShaderAccelerationEnabled { get; set; } = true;
     public double LibraryWidth { get; set; } = 900;
     public double LibraryHeight { get; set; } = 580;
     public double LibraryFontSize { get; set; } = 13.0;
     public bool IsDarkTheme { get; set; } = true;
     public LibrarySortMode LibrarySortMode { get; set; } = LibrarySortMode.AddedDate;
     public bool LibrarySortDescending { get; set; } = true;
+    public LibraryLayoutMode LibraryLayoutMode { get; set; } = LibraryLayoutMode.TwoColumn;
     public List<string> LibraryFolders { get; set; } = [];
 }

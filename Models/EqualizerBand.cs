@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using WatchiM.Audio;
 
 namespace WatchiM.Models;
 
@@ -10,7 +11,7 @@ public partial class EqualizerBand : ObservableObject
     public int Index { get; init; }
     public float Frequency { get; init; }
     public string Label { get; init; } = string.Empty;
-    public float Q { get; init; } = 1.414f;
+    public float Q { get; init; } = EqualizerSampleProvider.DefaultBandQ;
 
     [ObservableProperty]
     private double _gainDb;

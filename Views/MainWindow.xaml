@@ -3,9 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:WatchiM.Views"
         xmlns:models="clr-namespace:WatchiM.Models"
-        xmlns:conv="clr-namespace:WatchiM.Converters"
+        xmlns:effects="clr-namespace:WatchiM.Effects"
         Title="Watchi M"
-        Icon="pack://application:,,,/Assets/watchi_m.ico"
         FontFamily="{StaticResource AppFont}"
         SizeToContent="WidthAndHeight"
         WindowStyle="None"
@@ -23,18 +22,74 @@
         Closing="OnWindowClosing">
 
     <Window.Resources>
-        <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
-        <conv:TimeSpanToStringConverter x:Key="TimeConv" />
+        <ContextMenu x:Key="PlayerContextMenu" x:Shared="False" Style="{StaticResource GlowContextMenuStyle}">
+            <MenuItem Header="打开音乐库"
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding OpenMusicLibraryCommand}" />
+            <MenuItem Header="音效与设置"
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding TogglePanelCommand}" />
+            <MenuItem Header="切换 云璃 / 墨璃 主题"
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding ToggleThemeCommand}" />
+            <Separator Background="{DynamicResource GlassDividerBrush}" Margin="6,3" />
+            <MenuItem Header="打开音频文件..."
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding OpenFilesCommand}" />
+            <MenuItem Header="打开音乐文件夹..."
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding OpenFolderCommand}" />
+            <MenuItem Header="加载 .lrc 歌词..."
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding LoadLrcFileCommand}" />
+            <Separator Background="{DynamicResource GlassDividerBrush}" Margin="6,3" />
+            <MenuItem Header="窗口置顶"
+                      IsCheckable="True"
+                      IsChecked="{Binding IsTopmost, Mode=OneWay}"
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding ToggleTopmostCommand}" />
+            <MenuItem Header="3D 模型：大肥鱼"
+                      IsCheckable="True"
+                      IsChecked="{Binding IsDaFeiYuActive, Mode=OneWay}"
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding SelectPlayerModelCommand}"
+                      CommandParameter="0" />
+            <MenuItem Header="3D 模型：miku"
+                      IsCheckable="True"
+                      IsChecked="{Binding IsMikuActive, Mode=OneWay}"
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding SelectPlayerModelCommand}"
+                      CommandParameter="1" />
+            <MenuItem Header="隐藏黑胶"
+                      IsCheckable="True"
+                      IsChecked="{Binding IsVinylHidden, Mode=OneWay}"
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding ToggleHideVinylCommand}" />
+            <MenuItem Header="隐藏歌词"
+                      IsCheckable="True"
+                      IsChecked="{Binding IsLyricsHidden, Mode=OneWay}"
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding ToggleHideLyricsCommand}" />
+            <MenuItem Header="最小化到托盘"
+                      Style="{StaticResource GlowMenuItemStyle}"
+                      Command="{Binding MinimizeToTrayCommand}" />
+            <Separator Background="{DynamicResource GlassDividerBrush}" Margin="6,3" />
+            <MenuItem Header="退出程序"
+                      Style="{StaticResource DangerMenuItemStyle}"
+                      Command="{Binding ExitApplicationCommand}" />
+        </ContextMenu>
     </Window.Resources>
 
     <Grid>
         <!-- VIEW 1: Floating Vinyl Player -->
         <Grid x:Name="VinylPlayerRoot"
-              MinWidth="796"
+              MinWidth="528"
               MinHeight="316"
               Background="#01000000"
               TextOptions.TextFormattingMode="Ideal"
               RenderTransformOrigin="0.5,0.5"
+              ContextMenu="{StaticResource PlayerContextMenu}"
+              MouseLeftButtonDown="OnPlayerSurfaceMouseLeftButtonDown"
               MouseEnter="OnPlayerAreaMouseEnter"
               MouseLeave="OnPlayerAreaMouseLeave">
             <Grid.LayoutTransform>
@@ -69,7 +124,7 @@
                 <Button Style="{StaticResource CaptionGlyphButtonStyle}"
                         Margin="2,0,0,0"
                         Command="{Binding ToggleMaximizeWindowCommand}"
-                        ToolTip="放大 / 还原">
+                        ToolTip="缩放 1.35× / 还原">
                     <Rectangle Width="9" Height="9"
                                Stroke="#CBD5E1"
                                StrokeThickness="1.4" />
@@ -89,70 +144,118 @@
 
             <Grid Margin="16">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="252" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" MinWidth="496" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left: Floating Vinyl Disc -->
-                <views:VinylDiscControl x:Name="VinylDisc"
-                                        Grid.Column="0"
-                                        VerticalAlignment="Center"
-                                        HorizontalAlignment="Center"
-                                        IsSpinning="{Binding IsPlaying}"
-                                        SecondsPerRevolution="{Binding VinylSecondsPerRevolution}"
-                                        CoverImage="{Binding CurrentCover}"
-                                        SpindleMode="{Binding VinylSpindleMode}"
-                                        IsSmartAvoidanceEnabled="{Binding IsSpindleSmartAvoidanceEnabled}"
-                                        DragMoveRequested="OnVinylDragMoveRequested"
-                                        AlbumCoverClicked="OnVinylAlbumCoverClicked"
-                                        MouseWheel="OnVinylMouseWheel"
-                                        ToolTip="点击封面打开音乐库 · 拖动调整位置 · 滚轮缩放唱片"
-                                        Cursor="SizeAll">
-                    <views:VinylDiscControl.ContextMenu>
-                        <ContextMenu Style="{StaticResource GlowContextMenuStyle}">
-                            <MenuItem Header="打开音乐库"
-                                      Style="{StaticResource GlowMenuItemStyle}"
-                                      Command="{Binding OpenMusicLibraryCommand}" />
-                            <MenuItem Header="音效与设置"
-                                      Style="{StaticResource GlowMenuItemStyle}"
-                                      Command="{Binding TogglePanelCommand}" />
-                            <MenuItem Header="切换 云璃 / 墨璃 主题"
-                                      Style="{StaticResource GlowMenuItemStyle}"
-                                      Command="{Binding ToggleThemeCommand}" />
-                            <Separator Background="{DynamicResource GlassDividerBrush}" Margin="6,3" />
-                            <MenuItem Header="打开音频文件..."
-                                      Style="{StaticResource GlowMenuItemStyle}"
-                                      Command="{Binding OpenFilesCommand}" />
-                            <MenuItem Header="打开音乐文件夹..."
-                                      Style="{StaticResource GlowMenuItemStyle}"
-                                      Command="{Binding OpenFolderCommand}" />
-                            <MenuItem Header="加载 .lrc 歌词..."
-                                      Style="{StaticResource GlowMenuItemStyle}"
-                                      Command="{Binding LoadLrcFileCommand}" />
-                            <Separator Background="{DynamicResource GlassDividerBrush}" Margin="6,3" />
-                            <MenuItem Header="窗口置顶"
-                                      IsCheckable="True"
-                                      IsChecked="{Binding IsTopmost, Mode=OneWay}"
-                                      Style="{StaticResource GlowMenuItemStyle}"
-                                      Command="{Binding ToggleTopmostCommand}" />
-                            <MenuItem Header="隐藏歌词"
-                                      IsCheckable="True"
-                                      IsChecked="{Binding IsLyricsHidden, Mode=OneWay}"
-                                      Style="{StaticResource GlowMenuItemStyle}"
-                                      Command="{Binding ToggleHideLyricsCommand}" />
-                            <MenuItem Header="最小化到托盘"
-                                      Style="{StaticResource GlowMenuItemStyle}"
-                                      Command="{Binding MinimizeToTrayCommand}" />
-                            <Separator Background="{DynamicResource GlassDividerBrush}" Margin="6,3" />
-                            <MenuItem Header="退出程序"
-                                      Style="{StaticResource DangerMenuItemStyle}"
-                                      Command="{Binding ExitApplicationCommand}" />
-                        </ContextMenu>
-                    </views:VinylDiscControl.ContextMenu>
-                </views:VinylDiscControl>
+                <!-- Left: Floating Vinyl Disc (2D native host / independent 3D / 3D pulse / hidden) -->
+                <Grid x:Name="VinylHost"
+                      Grid.Column="0"
+                      Width="252"
+                      Height="252"
+                      Margin="0,0,16,0"
+                      VerticalAlignment="Center"
+                      HorizontalAlignment="Center"
+                      RenderTransformOrigin="0.5,0.5"
+                      ClipToBounds="False">
+                    <Grid.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="VinylHostScale" ScaleX="1" ScaleY="1" />
+                            <TranslateTransform x:Name="VinylHostTranslate" X="0" Y="0" />
+                        </TransformGroup>
+                    </Grid.RenderTransform>
+                    <Border x:Name="Vinyl2DSlot" RenderTransformOrigin="0.5,0.5">
+                        <Border.RenderTransform>
+                            <ScaleTransform x:Name="Vinyl2DSlotScale" ScaleX="1" ScaleY="1" />
+                        </Border.RenderTransform>
+                        <views:VinylDiscControl x:Name="VinylDisc"
+                                                VerticalAlignment="Center"
+                                                HorizontalAlignment="Center"
+                                                IsSpinning="{Binding IsPlaying}"
+                                                SecondsPerRevolution="{Binding VinylSecondsPerRevolution}"
+                                                CoverImage="{Binding CurrentCover}"
+                                                SpindleMode="{Binding VinylSpindleMode}"
+                                                IsSmartAvoidanceEnabled="{Binding IsSpindleSmartAvoidanceEnabled}"
+                                                DragMoveRequested="OnVinylDragMoveRequested"
+                                                AlbumCoverClicked="OnVinylAlbumCoverClicked"
+                                                MouseWheel="OnVinylMouseWheel"
+                                                ContextMenu="{StaticResource PlayerContextMenu}"
+                                                ToolTip="点击封面打开音乐库 · 拖动调整位置 · 滚轮缩放唱片"
+                                                Cursor="SizeAll" />
+                    </Border>
+
+                    <Border x:Name="ChibiSlot"
+                            RenderTransformOrigin="0.5,0.5"
+                            Visibility="Collapsed">
+                        <Border.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform x:Name="ChibiSlotScale" ScaleX="1" ScaleY="1" />
+                                <TranslateTransform x:Name="ChibiSlotTranslate" X="0" Y="0" />
+                            </TransformGroup>
+                        </Border.RenderTransform>
+                        <views:ChibiModelControl x:Name="ChibiModel"
+                                                 VerticalAlignment="Center"
+                                                 HorizontalAlignment="Center"
+                                                 ModelKind="{Binding PlayerModelKind}"
+                                                 IsSpinning="{Binding IsPlaying}"
+                                                 SecondsPerRevolution="{Binding VinylSecondsPerRevolution}"
+                                                 DragMoveRequested="OnVinylDragMoveRequested"
+                                                 ModelClicked="OnVinylAlbumCoverClicked"
+                                                 ModelLoadFailed="OnChibiModelLoadFailed"
+                                                 MouseWheel="OnVinylMouseWheel"
+                                                 ContextMenu="{StaticResource PlayerContextMenu}"
+                                                 ToolTip="点击打开音乐库 · 拖动调整位置 · 滚轮缩放"
+                                                 Cursor="Hand" />
+                    </Border>
+
+                    <Viewport3D x:Name="Vinyl3DViewport"
+                                Width="252"
+                                Height="252"
+                                ClipToBounds="False"
+                                RenderOptions.BitmapScalingMode="Linear"
+                                Visibility="Collapsed">
+                        <Viewport3D.Camera>
+                            <PerspectiveCamera x:Name="Vinyl3DCamera"
+                                               Position="0,0,3.12"
+                                               LookDirection="0,0,-1"
+                                               UpDirection="0,1,0"
+                                               FieldOfView="45" />
+                        </Viewport3D.Camera>
+
+                        <ModelVisual3D>
+                            <ModelVisual3D.Content>
+                                <AmbientLight Color="White" />
+                            </ModelVisual3D.Content>
+                        </ModelVisual3D>
+
+                        <Viewport2DVisual3D x:Name="Vinyl3DVisual3D">
+                            <Viewport2DVisual3D.Transform>
+                                <Transform3DGroup>
+                                    <ScaleTransform3D x:Name="Vinyl3DScaleTransform"
+                                                      ScaleX="1" ScaleY="1" ScaleZ="1"
+                                                      CenterX="0" CenterY="0" CenterZ="0" />
+                                    <RotateTransform3D x:Name="Vinyl3DRotateTransform" CenterX="0" CenterY="0" CenterZ="0">
+                                        <RotateTransform3D.Rotation>
+                                            <AxisAngleRotation3D x:Name="Vinyl3DRotation"
+                                                                 Axis="-0.22,0.94,0.25"
+                                                                 Angle="30" />
+                                        </RotateTransform3D.Rotation>
+                                    </RotateTransform3D>
+                                </Transform3DGroup>
+                            </Viewport2DVisual3D.Transform>
+
+                            <Viewport2DVisual3D.Material>
+                                <DiffuseMaterial Viewport2DVisual3D.IsVisualHostMaterial="True" Brush="White" />
+                            </Viewport2DVisual3D.Material>
+                        </Viewport2DVisual3D>
+                    </Viewport3D>
+                </Grid>
 
                 <!-- Right Column: Fixed-Height Lyrics Host + Controls -->
-                <Grid Grid.Column="1" Margin="16,12,0,8" VerticalAlignment="Center">
+                <Grid x:Name="LyricsAndControlsRoot" Grid.Column="1" Margin="0,12,0,8" VerticalAlignment="Center">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="LyricsColumnSettleTransform" X="0" />
+                    </Grid.RenderTransform>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="{Binding LyricAreaFixedHeight}" />
                         <RowDefinition Height="10" />
@@ -163,14 +266,23 @@
                     <Grid Grid.Row="0"
                           Height="{Binding LyricAreaFixedHeight}"
                           ClipToBounds="True"
-                          HorizontalAlignment="Left"
+                          HorizontalAlignment="Stretch"
                           Margin="4,0,0,0">
 
                         <!-- Classic Floating Lyrics -->
-                        <StackPanel x:Name="LyricsPanel"
-                                    VerticalAlignment="Center"
-                                    Margin="10,4,12,4"
-                                    Visibility="{Binding IsClassicLyricsMode, Converter={StaticResource BoolToVis}}">
+                        <Grid x:Name="LyricsClassicSlot"
+                              RenderTransformOrigin="0.5,0.5"
+                              Visibility="Collapsed">
+                            <Grid.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="LyricsClassicSlotScale" ScaleX="1" ScaleY="1" />
+                                    <RotateTransform x:Name="LyricsClassicSlotRotate" Angle="0" />
+                                    <TranslateTransform x:Name="LyricsClassicSlotTranslate" X="0" Y="0" />
+                                </TransformGroup>
+                            </Grid.RenderTransform>
+                            <StackPanel x:Name="LyricsPanel"
+                                        VerticalAlignment="Center"
+                                        Margin="10,4,12,4">
                             <StackPanel.RenderTransform>
                                 <TranslateTransform x:Name="LyricsFloatTransform" Y="0" />
                             </StackPanel.RenderTransform>
@@ -180,23 +292,12 @@
                                 <TextBlock Text="{Binding PreviousLyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding SecondaryLyricFontSize}"
-                                           Foreground="#A605070B"
-                                           MaxWidth="476"
-                                           Margin="1,1.2,0,0"
-                                           IsHitTestVisible="False" />
-                                <TextBlock Text="{Binding PreviousLyricText}"
-                                           TextWrapping="Wrap"
-                                           FontSize="{Binding SecondaryLyricFontSize}"
                                            Foreground="#CBD5E1"
-                                           MaxWidth="476">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect Color="#F204060B"
-                                                          ShadowDepth="0"
-                                                          BlurRadius="{Binding LyricOutlineBlurRadius}"
-                                                          Opacity="{Binding LyricOutlineShadowOpacity}"
-                                                          RenderingBias="Performance" />
-                                    </TextBlock.Effect>
-                                </TextBlock>
+                                           MaxWidth="476"
+                                           effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                           effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                           effects:ShaderEffectBehavior.GlowRadius="{Binding LyricOutlineBlurRadius}"
+                                           effects:ShaderEffectBehavior.GlowIntensity="{Binding LyricOutlineShadowOpacity}" />
                             </Grid>
 
                             <!-- Current Highlighted Line (Never truncated, scales cleanly with PlayerFontSize) -->
@@ -205,24 +306,12 @@
                                            TextWrapping="Wrap"
                                            FontSize="{Binding CurrentLyricFontSize}"
                                            FontWeight="SemiBold"
-                                           Foreground="#C405070B"
-                                           MaxWidth="480"
-                                           Margin="1.2,1.6,0,0"
-                                           IsHitTestVisible="False" />
-                                <TextBlock Text="{Binding CurrentLyricText}"
-                                           TextWrapping="Wrap"
-                                           FontSize="{Binding CurrentLyricFontSize}"
-                                           FontWeight="SemiBold"
                                            Foreground="#F8FAFC"
-                                           MaxWidth="480">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect Color="#F204060B"
-                                                          ShadowDepth="0"
-                                                          BlurRadius="{Binding LyricOutlineBlurRadius}"
-                                                          Opacity="{Binding LyricOutlineShadowOpacity}"
-                                                          RenderingBias="Performance" />
-                                    </TextBlock.Effect>
-                                </TextBlock>
+                                           MaxWidth="480"
+                                           effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                           effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                           effects:ShaderEffectBehavior.GlowRadius="{Binding LyricOutlineBlurRadius}"
+                                           effects:ShaderEffectBehavior.GlowIntensity="{Binding LyricOutlineShadowOpacity}" />
                             </Grid>
 
                             <!-- Next Line -->
@@ -230,78 +319,204 @@
                                 <TextBlock Text="{Binding NextLyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding SecondaryLyricFontSize}"
-                                           Foreground="#9405070B"
-                                           MaxWidth="476"
-                                           Margin="1,1.2,0,0"
-                                           IsHitTestVisible="False" />
-                                <TextBlock Text="{Binding NextLyricText}"
-                                           TextWrapping="Wrap"
-                                           FontSize="{Binding SecondaryLyricFontSize}"
                                            Foreground="#94A3B8"
-                                           MaxWidth="476">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect Color="#F204060B"
-                                                          ShadowDepth="0"
-                                                          BlurRadius="{Binding LyricOutlineBlurRadius}"
-                                                          Opacity="{Binding LyricOutlineShadowOpacity}"
-                                                          RenderingBias="Performance" />
-                                    </TextBlock.Effect>
-                                </TextBlock>
+                                           MaxWidth="476"
+                                           effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                           effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                           effects:ShaderEffectBehavior.GlowRadius="{Binding LyricOutlineBlurRadius}"
+                                           effects:ShaderEffectBehavior.GlowIntensity="{Binding LyricOutlineShadowOpacity}" />
                             </Grid>
-                        </StackPanel>
+                                </StackPanel>
+                        </Grid>
 
-                        <!-- Ultra-Tilt 3D Depth-of-Field Lyrics Mode (超倾斜) -->
-                        <StackPanel x:Name="Lyrics3DPanel"
-                                    VerticalAlignment="Center"
-                                    Margin="12,6,14,6"
-                                    RenderTransformOrigin="0.22,0.5"
-                                    Visibility="{Binding IsUltraTilt3DLyricsMode, Converter={StaticResource BoolToVis}}">
+                        <!-- True 3D Perspective Lyrics Mode (3D 透视旋转) -->
+                        <Grid x:Name="Lyrics3DSlot"
+                              RenderTransformOrigin="0.18,0.5"
+                              Visibility="Collapsed">
+                            <Grid.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="Lyrics3DSlotScale" ScaleX="1" ScaleY="1" />
+                                    <TranslateTransform x:Name="Lyrics3DSlotTranslate" X="0" Y="0" />
+                                </TransformGroup>
+                            </Grid.RenderTransform>
+                            <Viewport3D x:Name="Lyrics3DViewport"
+                                        Width="492"
+                                        Height="{Binding LyricAreaFixedHeight}"
+                                        HorizontalAlignment="Left"
+                                        ClipToBounds="False"
+                                        RenderOptions.BitmapScalingMode="HighQuality"
+                                        SizeChanged="OnLyrics3DViewportSizeChanged"
+                                        IsVisibleChanged="OnLyrics3DViewportIsVisibleChanged">
+                            <Viewport3D.Camera>
+                                <PerspectiveCamera x:Name="Lyrics3DCamera"
+                                                   Position="0,0.04,5.94"
+                                                   LookDirection="0,0,-1"
+                                                   UpDirection="0,1,0"
+                                                   FieldOfView="45" />
+                            </Viewport3D.Camera>
+
+                            <ModelVisual3D>
+                                <ModelVisual3D.Content>
+                                    <AmbientLight Color="White" />
+                                </ModelVisual3D.Content>
+                            </ModelVisual3D>
+
+                            <Viewport2DVisual3D x:Name="Lyrics3DVisual3D">
+                                <Viewport2DVisual3D.Transform>
+                                    <RotateTransform3D x:Name="Lyrics3DHingeTransform">
+                                        <RotateTransform3D.Rotation>
+                                            <AxisAngleRotation3D x:Name="Lyrics3DRotation"
+                                                                 Axis="-0.08,0.99,0.13"
+                                                                 Angle="38" />
+                                        </RotateTransform3D.Rotation>
+                                    </RotateTransform3D>
+                                </Viewport2DVisual3D.Transform>
+
+                                <Viewport2DVisual3D.Material>
+                                    <DiffuseMaterial Viewport2DVisual3D.IsVisualHostMaterial="True" Brush="White" />
+                                </Viewport2DVisual3D.Material>
+
+                                <Border Width="492"
+                                        Height="{Binding LyricAreaFixedHeight}"
+                                        Background="#01000000"
+                                        TextOptions.TextFormattingMode="Ideal">
+                                    <Border.LayoutTransform>
+                                        <ScaleTransform ScaleX="2" ScaleY="2" />
+                                    </Border.LayoutTransform>
+                                    <StackPanel x:Name="Lyrics3DPanel"
+                                                VerticalAlignment="Center"
+                                                Margin="14,6,14,6">
+                                        <StackPanel.RenderTransform>
+                                            <TranslateTransform x:Name="Lyrics3DFloatTransform" Y="0" />
+                                        </StackPanel.RenderTransform>
+
+                                        <!-- -2 Far Line -->
+                                        <Grid Margin="{Binding LyricLineMargin}" Opacity="{Binding LyricFarOpacity}" Cursor="Hand" MouseLeftButtonUp="OnPrev2LyricClick">
+                                            <TextBlock Text="{Binding Prev2LyricText}"
+                                                       TextWrapping="Wrap"
+                                                       FontSize="{Binding Far3DLyricFontSize}"
+                                                       Foreground="#CBD5E1"
+                                                       MaxWidth="460"
+                                                       effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                                       effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                                       effects:ShaderEffectBehavior.RadiusMultiplier="2.0"
+                                                       effects:ShaderEffectBehavior.GlowRadius="{Binding LyricOutlineBlurRadius}"
+                                                       effects:ShaderEffectBehavior.GlowIntensity="{Binding LyricOutlineShadowOpacity}" />
+                                        </Grid>
+
+                                        <!-- -1 Mid Line -->
+                                        <Grid Margin="{Binding LyricLineMargin}" Opacity="{Binding LyricMidOpacity}" Cursor="Hand" MouseLeftButtonUp="OnPreviousLyricClick">
+                                            <TextBlock Text="{Binding PreviousLyricText}"
+                                                       TextWrapping="Wrap"
+                                                       FontSize="{Binding Mid3DLyricFontSize}"
+                                                       Foreground="#E2E8F0"
+                                                       MaxWidth="464"
+                                                       effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                                       effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                                       effects:ShaderEffectBehavior.RadiusMultiplier="2.0"
+                                                       effects:ShaderEffectBehavior.GlowRadius="{Binding LyricOutlineBlurRadius}"
+                                                       effects:ShaderEffectBehavior.GlowIntensity="{Binding LyricOutlineShadowOpacity}" />
+                                        </Grid>
+
+                                        <!-- 0 Active Sharp Focal Line -->
+                                        <Grid Margin="{Binding LyricLineMargin}" Cursor="Hand" MouseLeftButtonUp="OnCurrentLyricClick">
+                                            <TextBlock Text="{Binding CurrentLyricText}"
+                                                       TextWrapping="Wrap"
+                                                       FontSize="{Binding CurrentLyricFontSize}"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FFFFFF"
+                                                       MaxWidth="464"
+                                                       effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                                       effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                                       effects:ShaderEffectBehavior.RadiusMultiplier="2.0"
+                                                       effects:ShaderEffectBehavior.GlowRadius="{Binding LyricOutlineBlurRadius}"
+                                                       effects:ShaderEffectBehavior.GlowIntensity="{Binding LyricOutlineShadowOpacity}" />
+                                        </Grid>
+
+                                        <!-- +1 Mid Line -->
+                                        <Grid Margin="{Binding LyricLineMargin}" Opacity="{Binding LyricMidOpacity}" Cursor="Hand" MouseLeftButtonUp="OnNextLyricClick">
+                                            <TextBlock Text="{Binding NextLyricText}"
+                                                       TextWrapping="Wrap"
+                                                       FontSize="{Binding Mid3DLyricFontSize}"
+                                                       Foreground="#E2E8F0"
+                                                       MaxWidth="464"
+                                                       effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                                       effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                                       effects:ShaderEffectBehavior.RadiusMultiplier="2.0"
+                                                       effects:ShaderEffectBehavior.GlowRadius="{Binding LyricOutlineBlurRadius}"
+                                                       effects:ShaderEffectBehavior.GlowIntensity="{Binding LyricOutlineShadowOpacity}" />
+                                        </Grid>
+
+                                        <!-- +2 Far Line -->
+                                        <Grid Opacity="{Binding LyricFarOpacity}" Cursor="Hand" MouseLeftButtonUp="OnNext2LyricClick">
+                                            <TextBlock Text="{Binding Next2LyricText}"
+                                                       TextWrapping="Wrap"
+                                                       FontSize="{Binding Far3DLyricFontSize}"
+                                                       Foreground="#94A3B8"
+                                                       MaxWidth="460"
+                                                       effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                                       effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                                       effects:ShaderEffectBehavior.RadiusMultiplier="2.0"
+                                                       effects:ShaderEffectBehavior.GlowRadius="{Binding LyricOutlineBlurRadius}"
+                                                       effects:ShaderEffectBehavior.GlowIntensity="{Binding LyricOutlineShadowOpacity}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </Viewport2DVisual3D>
+                        </Viewport3D>
+                        </Grid>
+
+                        <!-- Ultra-Tilt Depth-of-Field Lyrics Mode (超倾斜) -->
+                        <Grid x:Name="LyricsUltraTiltSlot"
+                              RenderTransformOrigin="0.22,0.5"
+                              Visibility="Collapsed">
+                            <Grid.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="LyricsUltraTiltSlotScale" ScaleX="1" ScaleY="1" />
+                                    <RotateTransform x:Name="LyricsUltraTiltSlotRotate" Angle="0" />
+                                    <TranslateTransform x:Name="LyricsUltraTiltSlotTranslate" X="0" Y="0" />
+                                </TransformGroup>
+                            </Grid.RenderTransform>
+                            <StackPanel x:Name="LyricsUltraTiltPanel"
+                                        VerticalAlignment="Center"
+                                        Margin="12,6,14,6"
+                                        RenderTransformOrigin="0.22,0.5">
                             <StackPanel.RenderTransform>
                                 <TransformGroup>
-                                    <SkewTransform x:Name="Lyrics3DSkew" AngleY="-1.8" />
-                                    <RotateTransform x:Name="Lyrics3DRotate" Angle="-6.5" />
-                                    <TranslateTransform x:Name="Lyrics3DFloatTransform" Y="0" />
+                                    <SkewTransform AngleY="-1.8" />
+                                    <RotateTransform Angle="-6.5" />
+                                    <TranslateTransform x:Name="LyricsUltraTiltFloatTransform" Y="0" />
                                 </TransformGroup>
                             </StackPanel.RenderTransform>
 
                             <!-- -2 Far Line -->
-                            <Grid Margin="{Binding LyricLineMargin}" Opacity="{Binding LyricFarOpacity}" Cursor="Hand" MouseLeftButtonUp="OnPrev2LyricClick">
-                                <Grid.Effect>
-                                    <BlurEffect Radius="4.2" />
-                                </Grid.Effect>
+                            <Grid Margin="{Binding LyricLineMargin}"
+                                  Opacity="{Binding LyricFarOpacity}"
+                                  Cursor="Hand"
+                                  MouseLeftButtonUp="OnPrev2LyricClick"
+                                  effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                  effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                  effects:ShaderEffectBehavior.BlurRadius="{Binding UltraTiltFarBlurRadius}">
                                 <TextBlock Text="{Binding Prev2LyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding Far3DLyricFontSize}"
                                            Foreground="#CBD5E1"
-                                           MaxWidth="460">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect Color="#F204060B"
-                                                          ShadowDepth="0"
-                                                          BlurRadius="{Binding LyricOutlineBlurRadius}"
-                                                          Opacity="{Binding LyricOutlineShadowOpacity}"
-                                                          RenderingBias="Performance" />
-                                    </TextBlock.Effect>
-                                </TextBlock>
+                                           MaxWidth="460" />
                             </Grid>
 
                             <!-- -1 Mid Line -->
-                            <Grid Margin="{Binding LyricLineMargin}" Opacity="{Binding LyricMidOpacity}" Cursor="Hand" MouseLeftButtonUp="OnPreviousLyricClick">
-                                <Grid.Effect>
-                                    <BlurEffect Radius="1.8" />
-                                </Grid.Effect>
+                            <Grid Margin="{Binding LyricLineMargin}"
+                                  Opacity="{Binding LyricMidOpacity}"
+                                  Cursor="Hand"
+                                  MouseLeftButtonUp="OnPreviousLyricClick"
+                                  effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                  effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                  effects:ShaderEffectBehavior.BlurRadius="{Binding UltraTiltMidBlurRadius}">
                                 <TextBlock Text="{Binding PreviousLyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding Mid3DLyricFontSize}"
                                            Foreground="#E2E8F0"
-                                           MaxWidth="468">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect Color="#F204060B"
-                                                          ShadowDepth="0"
-                                                          BlurRadius="{Binding LyricOutlineBlurRadius}"
-                                                          Opacity="{Binding LyricOutlineShadowOpacity}"
-                                                          RenderingBias="Performance" />
-                                    </TextBlock.Effect>
-                                </TextBlock>
+                                           MaxWidth="468" />
                             </Grid>
 
                             <!-- 0 Active Sharp Focal Line -->
@@ -310,66 +525,44 @@
                                            TextWrapping="Wrap"
                                            FontSize="{Binding CurrentLyricFontSize}"
                                            FontWeight="Bold"
-                                           Foreground="#C405070B"
-                                           MaxWidth="476"
-                                           Margin="1.5,2.0,0,0"
-                                           IsHitTestVisible="False" />
-                                <TextBlock Text="{Binding CurrentLyricText}"
-                                           TextWrapping="Wrap"
-                                           FontSize="{Binding CurrentLyricFontSize}"
-                                           FontWeight="Bold"
                                            Foreground="#FFFFFF"
-                                           MaxWidth="476">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect Color="#F204060B"
-                                                          ShadowDepth="0"
-                                                          BlurRadius="{Binding LyricOutlineBlurRadius}"
-                                                          Opacity="{Binding LyricOutlineShadowOpacity}"
-                                                          RenderingBias="Performance" />
-                                    </TextBlock.Effect>
-                                </TextBlock>
+                                           MaxWidth="476"
+                                           effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                           effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                           effects:ShaderEffectBehavior.GlowRadius="{Binding LyricOutlineBlurRadius}"
+                                           effects:ShaderEffectBehavior.GlowIntensity="{Binding LyricOutlineShadowOpacity}" />
                             </Grid>
 
                             <!-- +1 Mid Line -->
-                            <Grid Margin="{Binding LyricLineMargin}" Opacity="{Binding LyricMidOpacity}" Cursor="Hand" MouseLeftButtonUp="OnNextLyricClick">
-                                <Grid.Effect>
-                                    <BlurEffect Radius="1.8" />
-                                </Grid.Effect>
+                            <Grid Margin="{Binding LyricLineMargin}"
+                                  Opacity="{Binding LyricMidOpacity}"
+                                  Cursor="Hand"
+                                  MouseLeftButtonUp="OnNextLyricClick"
+                                  effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                  effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                  effects:ShaderEffectBehavior.BlurRadius="{Binding UltraTiltMidBlurRadius}">
                                 <TextBlock Text="{Binding NextLyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding Mid3DLyricFontSize}"
                                            Foreground="#E2E8F0"
-                                           MaxWidth="468">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect Color="#F204060B"
-                                                          ShadowDepth="0"
-                                                          BlurRadius="{Binding LyricOutlineBlurRadius}"
-                                                          Opacity="{Binding LyricOutlineShadowOpacity}"
-                                                          RenderingBias="Performance" />
-                                    </TextBlock.Effect>
-                                </TextBlock>
+                                           MaxWidth="468" />
                             </Grid>
 
                             <!-- +2 Far Line -->
-                            <Grid Opacity="{Binding LyricFarOpacity}" Cursor="Hand" MouseLeftButtonUp="OnNext2LyricClick">
-                                <Grid.Effect>
-                                    <BlurEffect Radius="4.2" />
-                                </Grid.Effect>
+                            <Grid Opacity="{Binding LyricFarOpacity}"
+                                  Cursor="Hand"
+                                  MouseLeftButtonUp="OnNext2LyricClick"
+                                  effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                  effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                  effects:ShaderEffectBehavior.BlurRadius="{Binding UltraTiltFarBlurRadius}">
                                 <TextBlock Text="{Binding Next2LyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding Far3DLyricFontSize}"
                                            Foreground="#94A3B8"
-                                           MaxWidth="460">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect Color="#F204060B"
-                                                          ShadowDepth="0"
-                                                          BlurRadius="{Binding LyricOutlineBlurRadius}"
-                                                          Opacity="{Binding LyricOutlineShadowOpacity}"
-                                                          RenderingBias="Performance" />
-                                    </TextBlock.Effect>
-                                </TextBlock>
+                                           MaxWidth="460" />
                             </Grid>
                         </StackPanel>
+                        </Grid>
                     </Grid>
 
                     <!-- Stealth Control Area (#01000000 Hit-Test Zone, completely hidden until mouse hovers) -->

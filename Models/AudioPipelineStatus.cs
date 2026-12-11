@@ -22,7 +22,7 @@ public sealed class AudioPipelineStatus
             }
 
             string khz = (SampleRate / 1000.0).ToString("0.#");
-            string bits = BitsPerSample > 0 ? $"{BitsPerSample}-bit" : "32-bit float";
+            string bits = BitsPerSample > 0 ? $"{BitsPerSample}-bit" : "未知位深";
             string mode = IsExclusive ? "WASAPI 独占" : "WASAPI 共享";
             return $"{Format} · {khz}kHz / {bits} · {mode}";
         }

@@ -11,7 +11,13 @@ public sealed class BoolToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        bool flag = value is bool b && b;
+        if (targetType != typeof(object) && targetType != typeof(Visibility) && targetType != typeof(Visibility?))
+            return DependencyProperty.UnsetValue;
+
+        if (value is not bool b)
+            return DependencyProperty.UnsetValue;
+
+        bool flag = b;
         if (parameter is string p && p.Equals("Invert", StringComparison.OrdinalIgnoreCase))
         {
             flag = !flag;
@@ -21,7 +27,10 @@ public sealed class BoolToVisibilityConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        bool visible = value is Visibility v && v == Visibility.Visible;
+        if (value is not Visibility v)
+            return DependencyProperty.UnsetValue;
+
+        bool visible = v == Visibility.Visible;
         if (parameter is string p && p.Equals("Invert", StringComparison.OrdinalIgnoreCase))
         {
             visible = !visible;

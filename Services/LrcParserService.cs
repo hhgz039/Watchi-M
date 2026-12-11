@@ -13,13 +13,16 @@ public sealed partial class LrcParserService
 {
     private readonly MetadataService _metadataService;
 
-    [GeneratedRegex(@"\[\s*(\d{1,3})\s*:\s*(\d{1,2})(?:\s*[.,:]\s*(\d{1,4}))?(?:\s*-\s*\d+)?\s*\]", RegexOptions.Compiled)]
+    [GeneratedRegex(@"\[\s*(\d{1,2})\s*:\s*(\d{2})\s*:\s*(\d{2})(?:\s*[.,]\s*(\d{1,4}))?\s*\]", RegexOptions.Compiled)]
+    private static partial Regex HoursTimestampRegex();
+
+    [GeneratedRegex(@"\[\s*(\d{1,3})\s*:\s*(\d{1,2})(?:\s*[.,]\s*(\d{1,4}))?(?:\s*-\s*\d+)?\s*\]", RegexOptions.Compiled)]
     private static partial Regex TimestampRegex();
 
-    [GeneratedRegex(@"<\s*\d{1,3}\s*:\s*\d{1,2}(?:\s*[.,:]\s*(\d{1,4}))?(?:\s*-\s*\d+)?\s*>", RegexOptions.Compiled)]
+    [GeneratedRegex(@"<\s*\d{1,3}\s*:\s*\d{1,2}(?:\s*[.,]\s*(\d{1,4}))?(?:\s*-\s*\d+)?\s*>", RegexOptions.Compiled)]
     private static partial Regex InlineKaraokeTagRegex();
 
-    [GeneratedRegex(@"^\[\s*offset\s*:\s*([+-]?\d+)\s*\]$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"\[\s*offset\s*:\s*([+-]?\d+)\s*\]", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex OffsetTagRegex();
 
     [GeneratedRegex(@"^\[\s*[a-zA-Z]{1,10}\s*:[^\]]*\]$", RegexOptions.Compiled)]
@@ -39,22 +42,56 @@ public sealed partial class LrcParserService
         string? artist = null,
         TimeSpan? trackDuration = null)
     {
-        string? lrcContent = null;
-        string? matchedLrcPath = FindMatchingLrcFile(audioFilePath, title, artist);
-        if (matchedLrcPath != null)
+        IReadOnlyList<LyricLine>? plainFallback = null;
+
+        // 1. Exact matching external .lrc file first.
+        string? exactLrcPath = FindExactMatchingLrcFile(audioFilePath, title, artist);
+        if (exactLrcPath != null)
         {
-            lrcContent = ReadTextAutoEncoding(matchedLrcPath);
+            string lrcText = ReadTextAutoEncoding(exactLrcPath);
+            if (!string.IsNullOrWhiteSpace(lrcText))
+            {
+                if (HasTimestampedLines(lrcText))
+                    return Parse(lrcText, trackDuration);
+
+                plainFallback = Parse(lrcText, trackDuration);
+            }
         }
 
-        if (string.IsNullOrWhiteSpace(lrcContent))
+        // 2. Synchronized / timed embedded lyrics (SYLT, SYNCEDLYRICS, timed USLT) beat fuzzy filename guesses.
+        IReadOnlyList<string> embeddedCandidates = _metadataService.ReadEmbeddedLyricCandidates(audioFilePath);
+        foreach (string candidate in embeddedCandidates)
         {
-            lrcContent = _metadataService.ReadEmbeddedLyrics(audioFilePath);
+            if (HasTimestampedLines(candidate))
+                return Parse(candidate, trackDuration);
         }
 
-        return string.IsNullOrWhiteSpace(lrcContent)
-            ? Array.Empty<LyricLine>()
-            : Parse(lrcContent, trackDuration);
+        // 3. Safe unambiguous fuzzy external .lrc fallback when neither exact .lrc nor timed embedded lyrics exist.
+        string? fuzzyLrcPath = FindFuzzyMatchingLrcFile(audioFilePath, title);
+        if (fuzzyLrcPath != null)
+        {
+            string fuzzyText = ReadTextAutoEncoding(fuzzyLrcPath);
+            if (!string.IsNullOrWhiteSpace(fuzzyText) && HasTimestampedLines(fuzzyText))
+                return Parse(fuzzyText, trackDuration);
+        }
+
+        // 4. Plain untimed lyrics fallback.
+        if (plainFallback is { Count: > 0 })
+            return plainFallback;
+
+        foreach (string candidate in embeddedCandidates)
+        {
+            IReadOnlyList<LyricLine> parsed = Parse(candidate, trackDuration);
+            if (parsed.Count > 0)
+                return parsed;
+        }
+
+        return Array.Empty<LyricLine>();
     }
+
+    public static bool HasTimestampedLines(string rawContent)
+        => !string.IsNullOrWhiteSpace(rawContent) &&
+           (HoursTimestampRegex().IsMatch(rawContent) || TimestampRegex().IsMatch(rawContent));
 
     public static IReadOnlyList<LyricLine> LoadFromLrcFile(string lrcPath, TimeSpan? trackDuration = null)
     {
@@ -73,30 +110,73 @@ public sealed partial class LrcParserService
         int globalOffsetMs = 0;
 
         string[] lines = rawContent.Split(["\r\n", "\n", "\r"], StringSplitOptions.None);
+        // LRC spec: positive [offset:+ms] makes lyrics appear earlier (subtract from timestamp).
+        // Honor only the first [offset] tag in the file header before the first timed lyric line.
+        bool foundOffset = false;
+        foreach (string rawLine in lines)
+        {
+            string trimmed = rawLine.Trim();
+            if (string.IsNullOrEmpty(trimmed))
+                continue;
+
+            if (HoursTimestampRegex().IsMatch(trimmed) || TimestampRegex().IsMatch(trimmed))
+                break;
+
+            if (!foundOffset)
+            {
+                var offsetMatch = OffsetTagRegex().Match(trimmed);
+                if (offsetMatch.Success && int.TryParse(offsetMatch.Groups[1].Value, out int parsedOffset))
+                {
+                    globalOffsetMs = parsedOffset;
+                    foundOffset = true;
+                }
+            }
+        }
+
         foreach (string rawLine in lines)
         {
             string line = rawLine.Trim();
             if (string.IsNullOrEmpty(line))
                 continue;
 
-            var offsetMatch = OffsetTagRegex().Match(line);
-            if (offsetMatch.Success && int.TryParse(offsetMatch.Groups[1].Value, out int parsedOffset))
-            {
-                globalOffsetMs = parsedOffset;
+            string withoutOffset = OffsetTagRegex().Replace(line, string.Empty).Trim();
+            if (string.IsNullOrEmpty(withoutOffset))
                 continue;
-            }
 
-            var matches = TimestampRegex().Matches(line);
-            if (matches.Count == 0)
+            MatchCollection hourMatches = HoursTimestampRegex().Matches(withoutOffset);
+            string afterHours = hourMatches.Count > 0
+                ? HoursTimestampRegex().Replace(withoutOffset, string.Empty)
+                : withoutOffset;
+            MatchCollection minuteMatches = TimestampRegex().Matches(afterHours);
+
+            if (hourMatches.Count == 0 && minuteMatches.Count == 0)
                 continue;
 
             // Remove line timestamps and enhanced-LRC inline word timestamps <mm:ss.xx>.
-            string text = TimestampRegex().Replace(line, string.Empty);
+            string text = TimestampRegex().Replace(afterHours, string.Empty);
             text = InlineKaraokeTagRegex().Replace(text, string.Empty).Trim();
             if (string.IsNullOrEmpty(text))
                 continue;
 
-            foreach (Match m in matches)
+            foreach (Match m in hourMatches)
+            {
+                if (!int.TryParse(m.Groups[1].Value, out int hours) ||
+                    !int.TryParse(m.Groups[2].Value, out int minutes) ||
+                    !int.TryParse(m.Groups[3].Value, out int seconds))
+                {
+                    continue;
+                }
+
+                int milliseconds = ParseFractionMilliseconds(m.Groups[4]);
+                long totalMs = ((hours * 3600L) + (minutes * 60L) + seconds) * 1000L + milliseconds - globalOffsetMs;
+                results.Add(new LyricLine
+                {
+                    Time = TimeSpan.FromMilliseconds(Math.Max(0, totalMs)),
+                    Text = text
+                });
+            }
+
+            foreach (Match m in minuteMatches)
             {
                 if (!int.TryParse(m.Groups[1].Value, out int minutes) ||
                     !int.TryParse(m.Groups[2].Value, out int seconds))
@@ -104,26 +184,11 @@ public sealed partial class LrcParserService
                     continue;
                 }
 
-                int milliseconds = 0;
-                if (m.Groups[3].Success)
-                {
-                    string frac = m.Groups[3].Value;
-                    milliseconds = frac.Length switch
-                    {
-                        1 => int.Parse(frac) * 100,
-                        2 => int.Parse(frac) * 10,
-                        3 => int.Parse(frac),
-                        _ => int.Parse(frac[..3])
-                    };
-                }
-
+                int milliseconds = ParseFractionMilliseconds(m.Groups[3]);
                 long totalMs = (minutes * 60L + seconds) * 1000L + milliseconds - globalOffsetMs;
-                if (totalMs < 0)
-                    totalMs = 0;
-
                 results.Add(new LyricLine
                 {
-                    Time = TimeSpan.FromMilliseconds(totalMs),
+                    Time = TimeSpan.FromMilliseconds(Math.Max(0, totalMs)),
                     Text = text
                 });
             }
@@ -143,9 +208,10 @@ public sealed partial class LrcParserService
     private static IReadOnlyList<LyricLine> MergeSameTimestampLines(List<LyricLine> ordered)
     {
         var merged = new List<LyricLine>(ordered.Count);
+        TimeSpan currentGroupAnchor = TimeSpan.Zero;
         foreach (LyricLine item in ordered)
         {
-            if (merged.Count > 0 && Math.Abs((item.Time - merged[^1].Time).TotalMilliseconds) <= 20)
+            if (merged.Count > 0 && Math.Abs((item.Time - currentGroupAnchor).TotalMilliseconds) <= 2)
             {
                 string combined = string.Equals(merged[^1].Text, item.Text, StringComparison.Ordinal)
                     ? merged[^1].Text
@@ -155,6 +221,7 @@ public sealed partial class LrcParserService
             else
             {
                 merged.Add(item);
+                currentGroupAnchor = item.Time;
             }
         }
 
@@ -222,18 +289,26 @@ public sealed partial class LrcParserService
         return match;
     }
 
-    private static string? FindMatchingLrcFile(string audioFilePath, string? title, string? artist)
+    private static int ParseFractionMilliseconds(Group fractionGroup)
     {
-        string exactSameDir = Path.ChangeExtension(audioFilePath, ".lrc");
-        if (File.Exists(exactSameDir))
-            return exactSameDir;
+        if (!fractionGroup.Success)
+            return 0;
 
+        string frac = fractionGroup.Value;
+        return frac.Length switch
+        {
+            1 => int.Parse(frac) * 100,
+            2 => int.Parse(frac) * 10,
+            3 => int.Parse(frac),
+            _ => int.Parse(frac[..3])
+        };
+    }
+
+    private static List<string> CollectLrcSearchDirectories(string audioFilePath)
+    {
         string? dir = Path.GetDirectoryName(audioFilePath);
         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
-            return null;
-
-        string stem = Path.GetFileNameWithoutExtension(audioFilePath);
-        string cleanStem = LeadingTrackNumberRegex().Replace(stem, string.Empty).Trim();
+            return [];
 
         var candidateDirs = new List<string> { dir };
         foreach (string sub in new[] { "Lyrics", "lyrics", "LRC", "lrc", "歌词" })
@@ -254,14 +329,32 @@ public sealed partial class LrcParserService
             }
         }
 
+        return candidateDirs;
+    }
+
+    private static string? FindExactMatchingLrcFile(string audioFilePath, string? title, string? artist)
+    {
+        string exactSameDir = Path.ChangeExtension(audioFilePath, ".lrc");
+        if (File.Exists(exactSameDir))
+            return exactSameDir;
+
+        List<string> candidateDirs = CollectLrcSearchDirectories(audioFilePath);
+        if (candidateDirs.Count == 0)
+            return null;
+
+        string stem = Path.GetFileNameWithoutExtension(audioFilePath);
+        string cleanStem = LeadingTrackNumberRegex().Replace(stem, string.Empty).Trim();
+
         var preferredNames = new List<string> { stem, cleanStem };
         if (!string.IsNullOrWhiteSpace(title))
         {
-            preferredNames.Add(title.Trim());
+            string trimmedTitle = title.Trim();
+            preferredNames.Add(trimmedTitle);
             if (!string.IsNullOrWhiteSpace(artist))
             {
-                preferredNames.Add($"{artist.Trim()} - {title.Trim()}");
-                preferredNames.Add($"{title.Trim()} - {artist.Trim()}");
+                string trimmedArtist = artist.Trim();
+                preferredNames.Add($"{trimmedArtist} - {trimmedTitle}");
+                preferredNames.Add($"{trimmedTitle} - {trimmedArtist}");
             }
         }
 
@@ -275,20 +368,65 @@ public sealed partial class LrcParserService
             }
         }
 
-        // Case-insensitive partial stem fallback in same/lyrics folder when unique.
+        return null;
+    }
+
+    private static string? FindFuzzyMatchingLrcFile(string audioFilePath, string? title)
+    {
+        List<string> candidateDirs = CollectLrcSearchDirectories(audioFilePath);
+        if (candidateDirs.Count == 0)
+            return null;
+
+        string stem = Path.GetFileNameWithoutExtension(audioFilePath);
+        string cleanStem = LeadingTrackNumberRegex().Replace(stem, string.Empty).Trim();
+        string? trimmedTitle = string.IsNullOrWhiteSpace(title) ? null : title.Trim();
+
+        bool allowLive = stem.Contains("live", StringComparison.OrdinalIgnoreCase) ||
+                         (trimmedTitle?.Contains("live", StringComparison.OrdinalIgnoreCase) ?? false);
+        bool allowInst = stem.Contains("伴奏", StringComparison.OrdinalIgnoreCase) ||
+                         stem.Contains("instrumental", StringComparison.OrdinalIgnoreCase) ||
+                         (trimmedTitle?.Contains("伴奏", StringComparison.OrdinalIgnoreCase) ?? false);
+
         try
         {
             foreach (string searchDir in candidateDirs)
             {
-                var lrcFiles = Directory.EnumerateFiles(searchDir, "*.lrc", SearchOption.TopDirectoryOnly).ToList();
-                var fuzzyMatch = lrcFiles.FirstOrDefault(f =>
+                var matches = new List<string>();
+                foreach (string f in Directory.EnumerateFiles(searchDir, "*.lrc", SearchOption.TopDirectoryOnly))
                 {
                     string fStem = Path.GetFileNameWithoutExtension(f);
-                    return (!string.IsNullOrEmpty(cleanStem) && fStem.Contains(cleanStem, StringComparison.OrdinalIgnoreCase)) ||
-                           (!string.IsNullOrWhiteSpace(title) && fStem.Contains(title.Trim(), StringComparison.OrdinalIgnoreCase));
-                });
-                if (fuzzyMatch != null)
-                    return fuzzyMatch;
+                    if (!allowLive && fStem.Contains("live", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!allowInst && (fStem.Contains("伴奏", StringComparison.OrdinalIgnoreCase) ||
+                                       fStem.Contains("instrumental", StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    bool stemMatches = cleanStem.Length >= 2 && fStem.Contains(cleanStem, StringComparison.OrdinalIgnoreCase);
+                    bool titleMatches = trimmedTitle is { Length: >= 2 } && fStem.Contains(trimmedTitle, StringComparison.OrdinalIgnoreCase);
+                    if (stemMatches || titleMatches)
+                    {
+                        matches.Add(f);
+                    }
+                }
+
+                // Require an exact stem/title winner if multiple candidates match, or a single unambiguous match.
+                if (matches.Count == 1)
+                    return matches[0];
+
+                if (matches.Count > 1)
+                {
+                    var exactWinners = matches.Where(f =>
+                    {
+                        string candidateStem = Path.GetFileNameWithoutExtension(f);
+                        return (!string.IsNullOrWhiteSpace(cleanStem) &&
+                                string.Equals(candidateStem, cleanStem, StringComparison.OrdinalIgnoreCase)) ||
+                               (trimmedTitle != null &&
+                                string.Equals(candidateStem, trimmedTitle, StringComparison.OrdinalIgnoreCase));
+                    }).ToList();
+
+                    if (exactWinners.Count == 1)
+                        return exactWinners[0];
+                }
             }
         }
         catch
@@ -301,32 +439,54 @@ public sealed partial class LrcParserService
 
     private static string ReadTextAutoEncoding(string path)
     {
-        byte[] bytes = File.ReadAllBytes(path);
-        if (bytes.Length == 0)
-            return string.Empty;
-
-        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
-            return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
-        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
-            return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
-        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
-            return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
-
         try
         {
-            var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-            return strictUtf8.GetString(bytes);
-        }
-        catch (DecoderFallbackException)
-        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return string.Empty;
+
+            byte[] bytes = File.ReadAllBytes(path);
+            if (bytes.Length == 0)
+                return string.Empty;
+
+            // Check 4-byte UTF-32 BOMs BEFORE 2-byte UTF-16 BOMs (FF FE is a prefix of FF FE 00 00).
+            if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00)
+                return Encoding.UTF32.GetString(bytes, 4, bytes.Length - 4);
+            if (bytes.Length >= 4 && bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0xFE && bytes[3] == 0xFF)
+                return new UTF32Encoding(bigEndian: true, byteOrderMark: false).GetString(bytes, 4, bytes.Length - 4);
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+                return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+            if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+                return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+
             try
             {
-                return Encoding.GetEncoding("GB18030").GetString(bytes);
+                var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+                return strictUtf8.GetString(bytes);
             }
-            catch
+            catch (DecoderFallbackException)
             {
-                return Encoding.GetEncoding(936).GetString(bytes);
+                try
+                {
+                    return Encoding.GetEncoding("GB18030").GetString(bytes);
+                }
+                catch
+                {
+                    try
+                    {
+                        return Encoding.GetEncoding(936).GetString(bytes);
+                    }
+                    catch
+                    {
+                        return Encoding.UTF8.GetString(bytes);
+                    }
+                }
             }
+        }
+        catch
+        {
+            return string.Empty;
         }
     }
 }

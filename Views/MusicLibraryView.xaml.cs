@@ -110,10 +110,12 @@ public partial class MusicLibraryView : UserControl
         if (e.OldValue is LibraryViewModel oldVm)
         {
             oldVm.PropertyChanged -= OnViewModelPropertyChanged;
+            oldVm.ScrollToSongRequested -= OnScrollToSongRequested;
         }
         if (e.NewValue is LibraryViewModel newVm)
         {
             newVm.PropertyChanged += OnViewModelPropertyChanged;
+            newVm.ScrollToSongRequested += OnScrollToSongRequested;
             _lastSegment = newVm.ActiveSegment;
             _lastSelectedAlbum = newVm.SelectedAlbum;
             AnimateSegmentIndicator(newVm.ActiveSegment, animate: false);
@@ -256,6 +258,7 @@ public partial class MusicLibraryView : UserControl
 
         if (open)
         {
+            ShaderAccelerationService.Instance.NotifyUserInteraction(800);
             bool wasCollapsed = SettingsOverlayPanel.Visibility != Visibility.Visible;
             if (wasCollapsed)
             {
@@ -350,7 +353,7 @@ public partial class MusicLibraryView : UserControl
     private void AnimateActiveTabCardsStagger(int tabIndex)
     {
         Border[] cards = tabIndex == 1
-            ? [PlayerSettingsCard1, PlayerSettingsCard2]
+            ? [PlayerSettingsCard1, PlayerSettingsCard2, PlayerSettingsCard3]
             : [LibSettingsCard1, LibSettingsCard2, LibSettingsCard3];
 
         TimeSpan cardDuration = TimeSpan.FromMilliseconds(CardEntranceDurationMs);
@@ -391,6 +394,7 @@ public partial class MusicLibraryView : UserControl
     {
         var anim = new DoubleAnimationUsingKeyFrames();
         anim.KeyFrames.Add(new SplineDoubleKeyFrame(targetValue, KeyTime.FromTimeSpan(duration), IosDecelSpline));
+        ShaderAccelerationService.ConfigureTimeline(anim);
         target.BeginAnimation(property, anim, HandoffBehavior.SnapshotAndReplace);
     }
 
@@ -483,11 +487,34 @@ public partial class MusicLibraryView : UserControl
         }
     }
 
-    private void OnSongsListDoubleClick(object sender, MouseButtonEventArgs e)
+    private void OnScrollToSongRequested(object? sender, LibrarySong song)
     {
-        if (SongsListBox.SelectedItem is LibrarySong song && DataContext is LibraryViewModel vm)
+        if (DataContext is not LibraryViewModel vm)
+            return;
+
+        if (vm.IsTwoColumnLayout)
+        {
+            SongRowPair? row = vm.DisplayedSongRows.FirstOrDefault(r =>
+                ReferenceEquals(r.Left, song) || ReferenceEquals(r.Right, song));
+            if (row != null)
+            {
+                UiScrollHelper.ScrollItemToCenter(SongsListBox, vm.DisplayedSongRows, row);
+            }
+            return;
+        }
+
+        UiScrollHelper.ScrollItemToCenter(SongsListBox, vm.DisplayedSongs, song);
+    }
+
+    private void OnSongCardMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 &&
+            sender is FrameworkElement fe &&
+            fe.DataContext is LibrarySong song &&
+            DataContext is LibraryViewModel vm)
         {
             vm.PlaySongAndReturnCommand.Execute(song);
+            e.Handled = true;
         }
     }
 

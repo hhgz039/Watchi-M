@@ -356,6 +356,52 @@
         </Setter>
     </Style>
 
+    <Style x:Key="CaptionPinToggleButtonStyle" TargetType="ToggleButton">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bg"
+                            CornerRadius="14"
+                            Background="{DynamicResource GlassPillBrush}"
+                            BorderBrush="{DynamicResource GlassBorderBrush}"
+                            BorderThickness="1">
+                        <Path x:Name="PinIcon"
+                              Data="M 6,1 L 10,1 L 9.5,5.5 L 12,7.5 L 12,9 L 8.5,9 L 8.5,14 L 7.5,14 L 7.5,9 L 4,9 L 4,7.5 L 6.5,5.5 Z"
+                              Stroke="{DynamicResource TextSecondaryBrush}"
+                              StrokeThickness="1.3"
+                              StrokeLineJoin="Round"
+                              Width="11" Height="12"
+                              Stretch="Uniform"
+                              RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform>
+                                <RotateTransform Angle="32" />
+                            </Path.RenderTransform>
+                        </Path>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource PlayingRowGlowBrush}" />
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                            <Setter TargetName="PinIcon" Property="Stroke" Value="{DynamicResource PrimaryBrush}" />
+                            <Setter TargetName="PinIcon" Property="RenderTransform">
+                                <Setter.Value>
+                                    <RotateTransform Angle="0" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Ultra-Thin Progress Slider -->
     <Style x:Key="GlowProgressSliderStyle" TargetType="Slider">
         <Setter Property="Height" Value="18" />
@@ -597,6 +643,37 @@
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource TextBodyBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Sliding-Indicator Segmented Radio Option (background highlight provided by SegmentedPillBehavior) -->
+    <Style x:Key="GlowModeSlideRadioStyle" TargetType="RadioButton">
+        <Setter Property="Height" Value="26" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="FontSize" Value="{DynamicResource LibBodyFontSize}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Bg"
+                            CornerRadius="13"
+                            Background="Transparent"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource TextBodyBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -858,7 +935,7 @@
                         <ContentPresenter IsHitTestVisible="False"
                                           Content="{TemplateBinding SelectionBoxItem}"
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                          Margin="12,0,28,0"
+                                          Margin="12,0,30,0"
                                           VerticalAlignment="Center" />
                         <Popup x:Name="PART_Popup"
                                IsOpen="{TemplateBinding IsDropDownOpen}"
@@ -889,6 +966,7 @@
                     <Setter Property="FontSize" Value="{DynamicResource LibBodyFontSize}" />
                     <Setter Property="Foreground" Value="{DynamicResource TextBodyBrush}" />
                     <Setter Property="Padding" Value="10,6" />
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                     <Setter Property="Cursor" Value="Hand" />
                     <Setter Property="Template">
                         <Setter.Value>
@@ -914,20 +992,45 @@
         </Setter>
     </Style>
 
-    <!-- Thin Semi-Transparent ScrollBar -->
+    <!-- Sleek Ultra-Thin Translucent ScrollBar (overrides Aero2 MinWidth/MinHeight defaults) -->
     <Style TargetType="ScrollBar">
-        <Setter Property="Width" Value="4" />
+        <Setter Property="Width" Value="8" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MaxWidth" Value="8" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Margin" Value="0,12,2,12" />
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ScrollBar">
-                    <Grid>
+                    <Grid Background="Transparent">
                         <Track x:Name="PART_Track" IsDirectionReversed="True">
                             <Track.Thumb>
-                                <Thumb>
+                                <Thumb Cursor="Hand">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border CornerRadius="2" Background="{DynamicResource ScrollThumbBrush}" />
+                                            <Grid Background="Transparent">
+                                                <Border x:Name="ThumbPill"
+                                                        Width="3.5"
+                                                        HorizontalAlignment="Right"
+                                                        Margin="0,2"
+                                                        CornerRadius="1.75"
+                                                        Opacity="0.48"
+                                                        Background="{DynamicResource ScrollThumbBrush}" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ThumbPill" Property="Width" Value="5" />
+                                                    <Setter TargetName="ThumbPill" Property="CornerRadius" Value="2.5" />
+                                                    <Setter TargetName="ThumbPill" Property="Opacity" Value="0.88" />
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="ThumbPill" Property="Width" Value="5" />
+                                                    <Setter TargetName="ThumbPill" Property="CornerRadius" Value="2.5" />
+                                                    <Setter TargetName="ThumbPill" Property="Opacity" Value="1.0" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
@@ -937,6 +1040,54 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto" />
+                <Setter Property="MaxWidth" Value="Infinity" />
+                <Setter Property="Height" Value="8" />
+                <Setter Property="MaxHeight" Value="8" />
+                <Setter Property="Margin" Value="12,0,12,2" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ScrollBar">
+                            <Grid Background="Transparent">
+                                <Track x:Name="PART_Track" IsDirectionReversed="False">
+                                    <Track.Thumb>
+                                        <Thumb Cursor="Hand">
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Grid Background="Transparent">
+                                                        <Border x:Name="ThumbPillH"
+                                                                Height="3.5"
+                                                                VerticalAlignment="Bottom"
+                                                                Margin="2,0"
+                                                                CornerRadius="1.75"
+                                                                Opacity="0.48"
+                                                                Background="{DynamicResource ScrollThumbBrush}" />
+                                                    </Grid>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="ThumbPillH" Property="Height" Value="5" />
+                                                            <Setter TargetName="ThumbPillH" Property="CornerRadius" Value="2.5" />
+                                                            <Setter TargetName="ThumbPillH" Property="Opacity" Value="0.88" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsDragging" Value="True">
+                                                            <Setter TargetName="ThumbPillH" Property="Height" Value="5" />
+                                                            <Setter TargetName="ThumbPillH" Property="CornerRadius" Value="2.5" />
+                                                            <Setter TargetName="ThumbPillH" Property="Opacity" Value="1.0" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                </Track>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
 </ResourceDictionary>

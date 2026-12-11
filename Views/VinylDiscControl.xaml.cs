@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -64,11 +65,25 @@ public partial class VinylDiscControl : UserControl
             new PropertyMetadata(true, OnSpindleSettingsChanged));
 
     private bool _isRenderingHooked;
+    private Window? _hostWindow;
+    private bool _isHostMinimized;
     private long _lastTimestamp;
+    private double _accumulatedDt;
     private double _currentVelocityDegPerSec;
     private double _currentAngle;
     private bool _isLayerAActive;
     private bool _isCenterComplex;
+    private sealed class CoverMetricsResult
+    {
+        public bool IsCenterComplex { get; init; }
+        public bool IsOverallDark { get; init; }
+    }
+
+    private static readonly ConditionalWeakTable<ImageSource, CoverMetricsResult> CoverMetricsCache = new();
+
+    private int _crossfadeGeneration;
+    private int _coverAnalysisGen;
+    private bool _analyzedCoverDark;
 
     public bool IsSpinning
     {
@@ -105,6 +120,7 @@ public partial class VinylDiscControl : UserControl
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+        IsVisibleChanged += OnIsVisibleChanged;
         PreviewMouseLeftButtonDown += OnDiscMouseDown;
         PreviewMouseMove += OnDiscMouseMove;
         PreviewMouseLeftButtonUp += OnDiscMouseUp;
@@ -154,16 +170,109 @@ public partial class VinylDiscControl : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        AttachHostWindow();
+        UpdateBitmapCacheScaleForDpi(VisualTreeHelper.GetDpi(this).DpiScaleX);
         BuildVinylGrooves();
-        if (IsSpinning || _currentVelocityDegPerSec > 0.05)
+        UpdateSpindleAppearance();
+        if (IsVisible && !_isHostMinimized && (IsSpinning || _currentVelocityDegPerSec > 0.05))
         {
             StartRenderLoop();
         }
     }
 
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        UpdateBitmapCacheScaleForDpi(newDpi.DpiScaleX);
+    }
+
+    private void UpdateBitmapCacheScaleForDpi(double dpiScale)
+    {
+        double safeDpi = double.IsFinite(dpiScale) && dpiScale > 0.5 ? dpiScale : 1.0;
+        double shadowScale;
+        double grooveScale;
+        if (safeDpi <= 1.25)
+        {
+            shadowScale = 1.0;
+            grooveScale = 1.15;
+        }
+        else if (safeDpi <= 1.65)
+        {
+            shadowScale = 1.15;
+            grooveScale = 1.4;
+        }
+        else
+        {
+            shadowScale = 1.35;
+            grooveScale = 2.0;
+        }
+
+        ShadowBitmapCache.RenderAtScale = shadowScale;
+        GroovesBitmapCache.RenderAtScale = grooveScale;
+        HighlightBitmapCache.RenderAtScale = grooveScale;
+    }
+
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        DetachHostWindow();
         StopRenderLoop();
+    }
+
+    private void AttachHostWindow()
+    {
+        Window? owner = Window.GetWindow(this);
+        if (ReferenceEquals(owner, _hostWindow))
+            return;
+
+        DetachHostWindow();
+        _hostWindow = owner;
+        if (_hostWindow != null)
+        {
+            _isHostMinimized = _hostWindow.WindowState == WindowState.Minimized;
+            _hostWindow.StateChanged += OnHostWindowStateChanged;
+        }
+    }
+
+    private void DetachHostWindow()
+    {
+        if (_hostWindow != null)
+        {
+            _hostWindow.StateChanged -= OnHostWindowStateChanged;
+            _hostWindow = null;
+        }
+        _isHostMinimized = false;
+    }
+
+    private void OnHostWindowStateChanged(object? sender, EventArgs e)
+    {
+        if (_hostWindow == null)
+            return;
+
+        _isHostMinimized = _hostWindow.WindowState == WindowState.Minimized;
+        if (_isHostMinimized)
+        {
+            StopRenderLoop();
+        }
+        else if (IsLoaded && IsVisible && (IsSpinning || _currentVelocityDegPerSec > 0.05))
+        {
+            StartRenderLoop();
+        }
+    }
+
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if ((bool)e.NewValue)
+        {
+            AttachHostWindow();
+            if (IsLoaded && !_isHostMinimized && (IsSpinning || _currentVelocityDegPerSec > 0.05))
+            {
+                StartRenderLoop();
+            }
+        }
+        else
+        {
+            StopRenderLoop();
+        }
     }
 
     private void BuildVinylGrooves()
@@ -208,11 +317,65 @@ public partial class VinylDiscControl : UserControl
         if (d is VinylDiscControl control)
         {
             var newCover = e.NewValue as ImageSource;
-            control._isCenterComplex = IsCenterRegionComplex(newCover);
-            control.UpdateDarkCoverLiftRing(newCover);
-            control.UpdateSpindleAppearance();
+            control.AnalyzeCoverMetricsAsync(newCover);
             control.CrossfadeCover(newCover);
         }
+    }
+
+    private void AnalyzeCoverMetricsAsync(ImageSource? source)
+    {
+        int gen = ++_coverAnalysisGen;
+
+        if (source == null)
+        {
+            _analyzedCoverDark = false;
+            _isCenterComplex = false;
+            UpdateDarkCoverLiftRing();
+            UpdateSpindleAppearance();
+            return;
+        }
+
+        if (CoverMetricsCache.TryGetValue(source, out CoverMetricsResult? cached))
+        {
+            _isCenterComplex = cached.IsCenterComplex;
+            _analyzedCoverDark = cached.IsOverallDark;
+            UpdateDarkCoverLiftRing();
+            UpdateSpindleAppearance();
+            return;
+        }
+
+        if (!source.IsFrozen)
+        {
+            (bool complex, bool dark) = ComputeCoverMetrics(source);
+            CoverMetricsCache.AddOrUpdate(source, new CoverMetricsResult { IsCenterComplex = complex, IsOverallDark = dark });
+            _isCenterComplex = complex;
+            _analyzedCoverDark = dark;
+            UpdateDarkCoverLiftRing();
+            UpdateSpindleAppearance();
+            return;
+        }
+
+        _ = Task.Run(() => ComputeCoverMetrics(source)).ContinueWith(
+            task =>
+            {
+                (bool complex, bool dark) = task.Status == TaskStatus.RanToCompletion ? task.Result : (false, false);
+                var result = new CoverMetricsResult { IsCenterComplex = complex, IsOverallDark = dark };
+                CoverMetricsCache.AddOrUpdate(source, result);
+
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (gen != _coverAnalysisGen || !ReferenceEquals(CoverImage, source))
+                        return;
+
+                    _isCenterComplex = result.IsCenterComplex;
+                    _analyzedCoverDark = result.IsOverallDark;
+                    UpdateDarkCoverLiftRing();
+                    UpdateSpindleAppearance();
+                }, System.Windows.Threading.DispatcherPriority.Background);
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private static void OnSpindleSettingsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -221,6 +384,15 @@ public partial class VinylDiscControl : UserControl
         {
             control.UpdateSpindleAppearance();
         }
+    }
+
+    private static readonly CubicEase SpindleEase = CreateFrozenEase();
+
+    private static CubicEase CreateFrozenEase()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
     }
 
     private void UpdateSpindleAppearance()
@@ -232,132 +404,68 @@ public partial class VinylDiscControl : UserControl
         }
 
         SpindleRoot.Visibility = Visibility.Visible;
-        FrostedCapVisual.Visibility = SpindleMode == VinylSpindleMode.FrostedCap ? Visibility.Visible : Visibility.Collapsed;
-        SubtleHoleVisual.Visibility = SpindleMode == VinylSpindleMode.SubtleHole ? Visibility.Visible : Visibility.Collapsed;
+        bool isFrosted = SpindleMode == VinylSpindleMode.FrostedCap;
+        FrostedCapVisual.Visibility = isFrosted ? Visibility.Visible : Visibility.Collapsed;
+        SubtleHoleVisual.Visibility = isFrosted ? Visibility.Collapsed : Visibility.Visible;
 
         bool applyAvoidance = IsSmartAvoidanceEnabled && _isCenterComplex;
-        double targetScale = applyAvoidance ? 0.70 : 1.0;
+        // Shrink slightly and hollow out the opaque interior so the center hole remains clearly visible
+        // as a delicate translucent ring while letting complex cover details show through underneath.
+        double targetScale = applyAvoidance ? 0.80 : 1.0;
         double targetOpacity = applyAvoidance ? 0.78 : 1.0;
-        double veilOpacity = applyAvoidance ? 1.0 : 0.0;
+        double veilOpacity = applyAvoidance ? 0.36 : 0.0;
+        double coreOpacity = applyAvoidance ? 0.24 : 1.0;
+        double shadowOpacity = applyAvoidance ? 0.28 : 1.0;
+        double noteOpacity = applyAvoidance ? 0.28 : 0.68;
+        double subtleCoreOpacity = applyAvoidance ? 0.38 : 1.0;
 
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        SpindleAvoidanceScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(targetScale, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
-        SpindleAvoidanceScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(targetScale, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
-        SpindleRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(targetOpacity, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
-        SpindleAvoidanceVeil.BeginAnimation(OpacityProperty, new DoubleAnimation(veilOpacity, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+        TimeSpan dur = TimeSpan.FromMilliseconds(220);
+        void FadeOpacity(UIElement target, double to)
+            => target.BeginAnimation(OpacityProperty, new DoubleAnimation(to, dur) { EasingFunction = SpindleEase });
+
+        SpindleAvoidanceScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(targetScale, dur) { EasingFunction = SpindleEase });
+        SpindleAvoidanceScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(targetScale, dur) { EasingFunction = SpindleEase });
+        FadeOpacity(SpindleRoot, targetOpacity);
+        FadeOpacity(SpindleAvoidanceVeil, veilOpacity);
+
+        if (isFrosted)
+        {
+            FadeOpacity(FrostedCapCore, coreOpacity);
+            FadeOpacity(FrostedCapShadow, shadowOpacity);
+            FadeOpacity(FrostedCapNote, noteOpacity);
+        }
+        else
+        {
+            FadeOpacity(SubtleHoleCore, subtleCoreOpacity);
+        }
     }
 
     /// <summary>
-    /// Detects high visual detail / facial or typographic complexity in the center 10% of the cover art.
+    /// Downscales the album art once onto a tiny <= 96px proxy bitmap to detect center detail
+    /// and overall darkness without multi-megabyte UI-thread buffer copies.
     /// </summary>
-    private static bool IsCenterRegionComplex(ImageSource? source)
+    private static (bool IsCenterComplex, bool IsOverallDark) ComputeCoverMetrics(ImageSource? source)
     {
         if (source is not BitmapSource bmp || bmp.PixelWidth < 16 || bmp.PixelHeight < 16)
-            return false;
+            return (false, false);
 
         try
         {
-            BitmapSource bgra = bmp.Format == PixelFormats.Bgra32
-                ? bmp
-                : new FormatConvertedBitmap(bmp, PixelFormats.Bgra32, null, 0);
+            const double sampleMaxDim = 96.0;
+            double maxDim = Math.Max(bmp.PixelWidth, bmp.PixelHeight);
+            BitmapSource sampled = maxDim > sampleMaxDim
+                ? new TransformedBitmap(bmp, new ScaleTransform(sampleMaxDim / maxDim, sampleMaxDim / maxDim))
+                : bmp;
+
+            BitmapSource bgra = sampled.Format == PixelFormats.Bgra32
+                ? sampled
+                : new FormatConvertedBitmap(sampled, PixelFormats.Bgra32, null, 0);
 
             int w = bgra.PixelWidth;
             int h = bgra.PixelHeight;
-            int x0 = Math.Max(0, (int)(w * 0.45));
-            int x1 = Math.Min(w - 1, (int)(w * 0.55));
-            int y0 = Math.Max(0, (int)(h * 0.45));
-            int y1 = Math.Min(h - 1, (int)(h * 0.55));
-            int rw = Math.Max(1, x1 - x0 + 1);
-            int rh = Math.Max(1, y1 - y0 + 1);
+            if (w <= 0 || h <= 0)
+                return (false, false);
 
-            int stride = rw * 4;
-            int neededBytes = stride * rh;
-            byte[] pixels = ArrayPool<byte>.Shared.Rent(neededBytes);
-            try
-            {
-                bgra.CopyPixels(new Int32Rect(x0, y0, rw, rh), pixels, stride, 0);
-
-                double lumSum = 0;
-                double lumSqSum = 0;
-                double gradSum = 0;
-                int count = 0;
-                int gradCount = 0;
-
-                int stepX = Math.Max(1, rw / 16);
-                int stepY = Math.Max(1, rh / 16);
-
-                for (int y = 0; y < rh; y += stepY)
-                {
-                    for (int x = 0; x < rw; x += stepX)
-                    {
-                        int idx = y * stride + x * 4;
-                        double lum = 0.114 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.299 * pixels[idx + 2];
-                        lumSum += lum;
-                        lumSqSum += lum * lum;
-                        count++;
-
-                        if (x + stepX < rw)
-                        {
-                            int nIdx = y * stride + (x + stepX) * 4;
-                            double nLum = 0.114 * pixels[nIdx] + 0.587 * pixels[nIdx + 1] + 0.299 * pixels[nIdx + 2];
-                            gradSum += Math.Abs(lum - nLum);
-                            gradCount++;
-                        }
-                        if (y + stepY < rh)
-                        {
-                            int dIdx = (y + stepY) * stride + x * 4;
-                            double dLum = 0.114 * pixels[dIdx] + 0.587 * pixels[dIdx + 1] + 0.299 * pixels[dIdx + 2];
-                            gradSum += Math.Abs(lum - dLum);
-                            gradCount++;
-                        }
-                    }
-                }
-
-                if (count == 0)
-                    return false;
-
-                double mean = lumSum / count;
-                double variance = Math.Max(0, (lumSqSum / count) - (mean * mean));
-                double stdDev = Math.Sqrt(variance);
-                double avgGradient = gradCount > 0 ? gradSum / gradCount : 0;
-
-                // High luminance contrast or sharp edge density indicates faces/eyes/text rather than uniform sky or solid colors.
-                return stdDev > 28.0 || avgGradient > 14.0;
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(pixels);
-            }
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private void UpdateDarkCoverLiftRing(ImageSource? cover)
-    {
-        bool isDark = IsCoverOverallDark(cover);
-        var ringAnim = new DoubleAnimation(isDark ? 1.0 : 0.0, TimeSpan.FromMilliseconds(320))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        DarkCoverLiftRing.BeginAnimation(OpacityProperty, ringAnim);
-    }
-
-    private static bool IsCoverOverallDark(ImageSource? source)
-    {
-        if (source is not BitmapSource bmp || bmp.PixelWidth < 8 || bmp.PixelHeight < 8)
-            return false;
-
-        try
-        {
-            BitmapSource bgra = bmp.Format == PixelFormats.Bgra32
-                ? bmp
-                : new FormatConvertedBitmap(bmp, PixelFormats.Bgra32, null, 0);
-
-            int w = bgra.PixelWidth;
-            int h = bgra.PixelHeight;
             int stride = w * 4;
             int neededBytes = stride * h;
             byte[] pixels = ArrayPool<byte>.Shared.Rent(neededBytes);
@@ -365,23 +473,83 @@ public partial class VinylDiscControl : UserControl
             {
                 bgra.CopyPixels(pixels, stride, 0);
 
-                int stepX = Math.Max(1, w / 24);
-                int stepY = Math.Max(1, h / 24);
-                double lumSum = 0;
-                int count = 0;
-
-                for (int y = 0; y < h; y += stepY)
+                // Overall cover luminance across coarse grid.
+                double allLumSum = 0;
+                int allCount = 0;
+                int stepAllX = Math.Max(1, w / 16);
+                int stepAllY = Math.Max(1, h / 16);
+                for (int y = 0; y < h; y += stepAllY)
                 {
-                    for (int x = 0; x < w; x += stepX)
+                    int rowBase = y * stride;
+                    for (int x = 0; x < w; x += stepAllX)
+                    {
+                        int idx = rowBase + x * 4;
+                        allLumSum += 0.114 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.299 * pixels[idx + 2];
+                        allCount++;
+                    }
+                }
+                bool isDark = allCount > 0 && (allLumSum / allCount) < 62.0;
+
+                // Narrow center sampling window (43%-57%, ~14% span) tightly matching the spindle region.
+                int x0 = Math.Max(0, (int)(w * 0.43));
+                int x1 = Math.Min(w - 1, (int)(w * 0.57));
+                int y0 = Math.Max(0, (int)(h * 0.43));
+                int y1 = Math.Min(h - 1, (int)(h * 0.57));
+
+                double lumSum = 0;
+                double lumSqSum = 0;
+                double colorGradSum = 0;
+                int count = 0;
+                int gradCount = 0;
+                int edgeSamples = 0;
+
+                for (int y = y0; y <= y1; y++)
+                {
+                    for (int x = x0; x <= x1; x++)
                     {
                         int idx = y * stride + x * 4;
-                        double lum = 0.114 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.299 * pixels[idx + 2];
+                        byte b = pixels[idx];
+                        byte g = pixels[idx + 1];
+                        byte r = pixels[idx + 2];
+                        double lum = 0.114 * b + 0.587 * g + 0.299 * r;
                         lumSum += lum;
+                        lumSqSum += lum * lum;
                         count++;
+
+                        bool CheckNeighbor(int nIdx)
+                        {
+                            byte nb = pixels[nIdx];
+                            byte ng = pixels[nIdx + 1];
+                            byte nr = pixels[nIdx + 2];
+                            double nLum = 0.114 * nb + 0.587 * ng + 0.299 * nr;
+                            double maxCh = Math.Max(Math.Abs(b - nb), Math.Max(Math.Abs(g - ng), Math.Abs(r - nr)));
+                            double avgCh = (Math.Abs(b - nb) + Math.Abs(g - ng) + Math.Abs(r - nr)) / 3.0;
+                            colorGradSum += avgCh;
+                            gradCount++;
+                            return Math.Abs(lum - nLum) > 18.0 || maxCh > 24.0;
+                        }
+
+                        bool isEdge = false;
+                        if (x + 1 <= x1 && CheckNeighbor(y * stride + (x + 1) * 4))
+                            isEdge = true;
+                        if (y + 1 <= y1 && CheckNeighbor((y + 1) * stride + x * 4))
+                            isEdge = true;
+                        if (isEdge)
+                            edgeSamples++;
                     }
                 }
 
-                return count > 0 && (lumSum / count) < 62.0;
+                if (count == 0)
+                    return (false, isDark);
+
+                double mean = lumSum / count;
+                double variance = Math.Max(0, (lumSqSum / count) - (mean * mean));
+                double stdDev = Math.Sqrt(variance);
+                double avgColorDiff = gradCount > 0 ? colorGradSum / gradCount : 0;
+                double edgeRatio = (double)edgeSamples / count;
+
+                bool isComplex = stdDev > 20.0 || avgColorDiff > 7.5 || edgeRatio > 0.12;
+                return (isComplex, isDark);
             }
             finally
             {
@@ -390,19 +558,38 @@ public partial class VinylDiscControl : UserControl
         }
         catch
         {
-            return false;
+            return (false, false);
         }
+    }
+
+    private void UpdateDarkCoverLiftRing()
+    {
+        var ringAnim = new DoubleAnimation(_analyzedCoverDark ? 1.0 : 0.0, TimeSpan.FromMilliseconds(320))
+        {
+            EasingFunction = SpindleEase
+        };
+        DarkCoverLiftRing.BeginAnimation(OpacityProperty, ringAnim);
     }
 
     private void CrossfadeCover(ImageSource? newCover)
     {
+        int gen = ++_crossfadeGeneration;
         Image incoming = _isLayerAActive ? CoverLayerB : CoverLayerA;
         Image outgoing = _isLayerAActive ? CoverLayerA : CoverLayerB;
         _isLayerAActive = !_isLayerAActive;
 
         var fadeOut = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(320))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            EasingFunction = SpindleEase
+        };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (gen == _crossfadeGeneration && outgoing.Opacity <= 0.01)
+            {
+                outgoing.BeginAnimation(OpacityProperty, null);
+                outgoing.Opacity = 0.0;
+                outgoing.Source = null;
+            }
         };
         outgoing.BeginAnimation(OpacityProperty, fadeOut);
 
@@ -412,22 +599,33 @@ public partial class VinylDiscControl : UserControl
             incoming.Opacity = 0.0;
             var fadeIn = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(360))
             {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                EasingFunction = SpindleEase
             };
             incoming.BeginAnimation(OpacityProperty, fadeIn);
         }
         else
         {
-            incoming.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(240)));
+            var clearFade = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(240));
+            clearFade.Completed += (_, _) =>
+            {
+                if (gen == _crossfadeGeneration && incoming.Opacity <= 0.01)
+                {
+                    incoming.BeginAnimation(OpacityProperty, null);
+                    incoming.Opacity = 0.0;
+                    incoming.Source = null;
+                }
+            };
+            incoming.BeginAnimation(OpacityProperty, clearFade);
         }
     }
 
     private void StartRenderLoop()
     {
-        if (_isRenderingHooked)
+        if (_isRenderingHooked || !IsVisible || _isHostMinimized)
             return;
 
         _lastTimestamp = Stopwatch.GetTimestamp();
+        _accumulatedDt = 0.0;
         CompositionTarget.Rendering += OnCompositionRendering;
         _isRenderingHooked = true;
     }
@@ -443,15 +641,32 @@ public partial class VinylDiscControl : UserControl
 
     private void OnCompositionRendering(object? sender, EventArgs e)
     {
+        if (!IsVisible || _isHostMinimized)
+        {
+            StopRenderLoop();
+            return;
+        }
+
         long now = Stopwatch.GetTimestamp();
-        double deltaTime = (now - _lastTimestamp) / (double)Stopwatch.Frequency;
+        double rawDt = (now - _lastTimestamp) / (double)Stopwatch.Frequency;
         _lastTimestamp = now;
 
         // Clamp deltaTime so window minimize/restore or frame hiccups never cause an angle jump.
-        if (deltaTime <= 0)
+        if (rawDt <= 0)
             return;
-        if (deltaTime > 0.05)
-            deltaTime = 0.05;
+        if (rawDt > 0.048)
+        {
+            WatchiM.Services.ShaderAccelerationService.Instance.ReportUiDispatchLag(Math.Min(rawDt, 0.05) * 1000.0);
+        }
+        if (rawDt > 0.05)
+            rawDt = 0.05;
+
+        _accumulatedDt += rawDt;
+        if (_accumulatedDt < WatchiM.Services.ShaderAccelerationService.Instance.MinFrameIntervalSeconds)
+            return;
+
+        double deltaTime = _accumulatedDt;
+        _accumulatedDt = 0.0;
 
         double secPerRev = Math.Clamp(SecondsPerRevolution, 4.0, 16.0);
         double targetVelocity = IsSpinning ? 360.0 / secPerRev : 0.0;

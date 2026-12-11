@@ -14,6 +14,15 @@ public enum LibrarySegment
 }
 
 /// <summary>
+/// Song list display layout modes in the Music Library.
+/// </summary>
+public enum LibraryLayoutMode
+{
+    SingleColumn = 0,
+    TwoColumn = 1
+}
+
+/// <summary>
 /// Grouped artist summary for the Artists view.
 /// </summary>
 public sealed class ArtistGroup
@@ -44,4 +53,13 @@ public sealed class AlbumGroup
 public sealed class AlbumRowGroup
 {
     public required IReadOnlyList<AlbumGroup> Items { get; init; }
+}
+
+/// <summary>
+/// Two-column song row container for virtualized library song grid rendering.
+/// </summary>
+public sealed class SongRowPair
+{
+    public required LibrarySong Left { get; init; }
+    public LibrarySong? Right { get; init; }
 }

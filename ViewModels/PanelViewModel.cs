@@ -33,6 +33,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isCreatingPreset;
+    private bool _disposed;
 
     [ObservableProperty]
     private string _newPresetName = string.Empty;
@@ -65,6 +66,9 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     private string _activePresetName = "原声";
 
     public string TrackCountText => $"共 {Tracks.Count} 首";
+    public bool HasCurrentPlayingTrack => ResolveCurrentPlayingTrack() != null;
+
+    public event EventHandler<TrackItem>? ScrollToTrackRequested;
 
     public PanelViewModel(
         AudioEngine audioEngine,
@@ -164,13 +168,27 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void TogglePin()
     {
-        IsPinned = !IsPinned;
+        IsWindowPinned = !IsWindowPinned;
     }
 
     partial void OnIsPinnedChanged(bool value)
     {
         _ = value;
+        OnPropertyChanged(nameof(IsWindowPinned));
         _mainViewModel.RequestPersistState();
+    }
+
+    public bool IsWindowPinned
+    {
+        get => _mainViewModel.IsTopmost;
+        set
+        {
+            if (_mainViewModel.IsTopmost != value)
+            {
+                _mainViewModel.IsTopmost = value;
+                OnPropertyChanged(nameof(IsWindowPinned));
+            }
+        }
     }
 
     [RelayCommand]
@@ -209,6 +227,42 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         {
             _mainViewModel.PlayTrack(track);
         }
+    }
+
+    [RelayCommand]
+    private void PlayNextTrack(TrackItem? track)
+    {
+        if (track == null)
+            return;
+
+        _ = _mainViewModel.QueueTrackNextAsync(track.FilePath).ContinueWith(
+            t =>
+            {
+                string msg = t.Exception?.GetBaseException().Message ?? "未知错误";
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+                    _mainViewModel.ShowTransientNotification($"队列插入失败：{msg}"));
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentPlayingTrack))]
+    private void LocateCurrentTrack()
+    {
+        TrackItem? target = ResolveCurrentPlayingTrack();
+        if (target != null)
+        {
+            ScrollToTrackRequested?.Invoke(this, target);
+        }
+    }
+
+    private TrackItem? ResolveCurrentPlayingTrack()
+    {
+        if (_mainViewModel.CurrentTrack is TrackItem current && Tracks.Contains(current))
+            return current;
+
+        return Tracks.FirstOrDefault(t => t.IsPlaying);
     }
 
     [RelayCommand]
@@ -257,7 +311,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         _suppressDeviceSync = true;
         try
         {
-            for (int i = 0; i < 10 && i < preset.Gains.Length; i++)
+            for (int i = 0; i < 10 && i < preset.Gains.Count; i++)
             {
                 EqualizerBands[i].GainDb = preset.Gains[i];
             }
@@ -354,12 +408,12 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         _mainViewModel.RequestPersistState();
     }
 
-    private void SetActivePreset(string name)
+    private void SetActivePreset(string? name)
     {
-        ActivePresetName = name;
+        ActivePresetName = string.IsNullOrWhiteSpace(name) ? "未命名调音" : name;
         foreach (var p in Presets)
         {
-            p.IsActive = string.Equals(p.Name, name, StringComparison.Ordinal);
+            p.IsActive = name != null && string.Equals(p.Name, name, StringComparison.Ordinal);
         }
     }
 
@@ -368,7 +422,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         foreach (var p in Presets)
         {
             bool match = true;
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < 10 && i < p.Gains.Count; i++)
             {
                 if (Math.Abs(EqualizerBands[i].GainDb - p.Gains[i]) > 0.05)
                 {
@@ -384,7 +438,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
             }
         }
 
-        SetActivePreset("自定义");
+        SetActivePreset(null);
     }
 
     private void RefreshDevicesInternal(string? preferredDeviceId)
@@ -455,6 +509,15 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         {
             VinylSecondsPerRevolution = _mainViewModel.VinylSecondsPerRevolution;
         }
+        else if (e.PropertyName == nameof(MainViewModel.CurrentTrack))
+        {
+            OnPropertyChanged(nameof(HasCurrentPlayingTrack));
+            LocateCurrentTrackCommand.NotifyCanExecuteChanged();
+        }
+        else if (e.PropertyName == nameof(MainViewModel.IsTopmost))
+        {
+            OnPropertyChanged(nameof(IsWindowPinned));
+        }
     }
 
     private void OnBandGainChanged(int index, double gainDb)
@@ -469,6 +532,8 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     private void OnTracksCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         OnPropertyChanged(nameof(TrackCountText));
+        OnPropertyChanged(nameof(HasCurrentPlayingTrack));
+        LocateCurrentTrackCommand.NotifyCanExecuteChanged();
     }
 
     private void OnPipelineStatusChanged(object? sender, AudioPipelineStatus status)
@@ -499,6 +564,10 @@ public partial class PanelViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+
+        _disposed = true;
         _playlistService.Tracks.CollectionChanged -= OnTracksCollectionChanged;
         _audioEngine.PipelineStatusChanged -= OnPipelineStatusChanged;
         _mainViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;

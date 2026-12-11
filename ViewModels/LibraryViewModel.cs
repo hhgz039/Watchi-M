@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -11,7 +12,7 @@ namespace WatchiM.ViewModels;
 /// <summary>
 /// ViewModel for the iOS Liquid Glass Music Library & Settings workspace.
 /// </summary>
-public partial class LibraryViewModel : ObservableObject
+public partial class LibraryViewModel : ObservableObject, IDisposable
 {
     private readonly MusicLibraryService _libraryService;
     private readonly FileDialogService _fileDialogService;
@@ -19,11 +20,16 @@ public partial class LibraryViewModel : ObservableObject
     private readonly MainViewModel _mainViewModel;
     private readonly DispatcherTimer _searchDebounceTimer;
     private int _lastAlbumColumns = 4;
+    private bool _disposed;
 
     public PanelViewModel SettingsPanel { get; }
     public MainViewModel Player => _mainViewModel;
 
+    public event EventHandler<LibrarySong>? ScrollToSongRequested;
+    public bool HasCurrentPlayingSong => ResolveCurrentPlayingSong() != null;
+
     public BatchObservableCollection<LibrarySong> DisplayedSongs { get; } = [];
+    public BatchObservableCollection<SongRowPair> DisplayedSongRows { get; } = [];
     public ObservableCollection<CustomPlaylist> Playlists { get; } = [];
     public BatchObservableCollection<ArtistGroup> ArtistGroups { get; } = [];
     public BatchObservableCollection<AlbumGroup> AlbumGroups { get; } = [];
@@ -64,6 +70,14 @@ public partial class LibraryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsLibrarySettingsTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsPlayerSettingsTabSelected))]
     private int _activeSettingsTab;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSingleColumnLayout))]
+    [NotifyPropertyChangedFor(nameof(IsTwoColumnLayout))]
+    private LibraryLayoutMode _layoutMode = LibraryLayoutMode.TwoColumn;
+
+    public bool IsSingleColumnLayout => LayoutMode == LibraryLayoutMode.SingleColumn;
+    public bool IsTwoColumnLayout => LayoutMode == LibraryLayoutMode.TwoColumn;
 
     public bool IsLibrarySettingsTabSelected => ActiveSettingsTab == 0;
     public bool IsPlayerSettingsTabSelected => ActiveSettingsTab == 1;
@@ -132,8 +146,9 @@ public partial class LibraryViewModel : ObservableObject
         }
     }
 
-    public bool IsEmpty => !IsScanning && !IsArtistsViewVisible &&
-                           ((IsAlbumsGridVisible && AlbumGroups.Count == 0) ||
+    public bool IsEmpty => !IsScanning &&
+                           ((IsArtistsViewVisible && ArtistGroups.Count == 0) ||
+                            (IsAlbumsGridVisible && AlbumGroups.Count == 0) ||
                             (IsSongListVisible && DisplayedSongs.Count == 0));
 
     public LibraryViewModel(
@@ -153,75 +168,122 @@ public partial class LibraryViewModel : ObservableObject
         {
             Interval = TimeSpan.FromMilliseconds(120)
         };
-        _searchDebounceTimer.Tick += (_, _) =>
-        {
-            _searchDebounceTimer.Stop();
-            RefreshAllViews();
-        };
+        _searchDebounceTimer.Tick += OnSearchDebounceTick;
 
-        _mainViewModel.PropertyChanged += (_, e) =>
+        _mainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
+    }
+
+    private void OnSearchDebounceTick(object? sender, EventArgs e)
+    {
+        _searchDebounceTimer.Stop();
+        RefreshAllViews();
+    }
+
+    private void OnMainViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_disposed)
+            return;
+
+        if (e.PropertyName == nameof(MainViewModel.CurrentTrack))
         {
-            if (e.PropertyName == nameof(MainViewModel.CurrentTrack))
+            SyncPlayingHighlight();
+        }
+        else if (e.PropertyName is nameof(MainViewModel.LibraryWidth)
+                 or nameof(MainViewModel.IsLibraryMaximized)
+                 or nameof(MainViewModel.MaximizedLibraryWidth))
+        {
+            int cols = GetAlbumColumns();
+            if (cols != _lastAlbumColumns && AlbumGroups.Count > 0)
             {
-                SyncPlayingHighlight();
+                RebuildAlbumRows();
             }
-            else if (e.PropertyName is nameof(MainViewModel.LibraryWidth)
-                     or nameof(MainViewModel.IsLibraryMaximized)
-                     or nameof(MainViewModel.MaximizedLibraryWidth))
-            {
-                int cols = GetAlbumColumns();
-                if (cols != _lastAlbumColumns && AlbumGroups.Count > 0)
-                {
-                    RebuildAlbumRows();
-                }
-            }
-        };
+        }
     }
 
     public void Initialize()
     {
         IsSortDescending = _mainViewModel.LibrarySortDescending;
         SelectedSortOption = SortOptions.FirstOrDefault(o => o.Mode == _mainViewModel.LibrarySortMode) ?? SortOptions[0];
-        _ = InitializeAsync();
+        LayoutMode = _mainViewModel.LibraryLayoutMode;
+        _ = InitializeSafeAsync();
+    }
+
+    private async Task InitializeSafeAsync()
+    {
+        try
+        {
+            await InitializeAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+                _mainViewModel.ShowTransientNotification($"初始化音乐库失败：{ex.Message}"));
+        }
     }
 
     public async Task InitializeAsync()
     {
         var dispatcher = System.Windows.Application.Current?.Dispatcher ?? System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        var displayedSet = new HashSet<LibrarySong>();
 
         await _libraryService.LoadAndHydrateAsync(
             onBatchReady: batch =>
             {
+                if (_disposed)
+                    return;
+
                 if (IsSongListVisible && ActiveSegment == LibrarySegment.All && string.IsNullOrWhiteSpace(SearchQuery))
                 {
                     _ = dispatcher.InvokeAsync(() =>
                     {
+                        if (_disposed)
+                            return;
+
+                        var added = new List<LibrarySong>(batch.Count);
                         foreach (LibrarySong s in batch)
                         {
-                            if (!DisplayedSongs.Contains(s))
+                            if (displayedSet.Add(s))
                             {
                                 DisplayedSongs.Add(s);
+                                added.Add(s);
                             }
                         }
+                        AppendSongsToDisplayedRows(added);
                         OnPropertyChanged(nameof(SongCountText));
                     }, System.Windows.Threading.DispatcherPriority.Background);
                 }
             },
             onIndexLoaded: data =>
             {
+                if (_disposed)
+                    return;
+
                 _ = dispatcher.InvokeAsync(() =>
                 {
+                    if (_disposed)
+                        return;
+
                     Playlists.Clear();
                     foreach (CustomPlaylist p in data.Playlists)
                     {
                         Playlists.Add(p);
                     }
                     HasFolders = data.Folders.Count > 0;
+                    if (!string.IsNullOrWhiteSpace(_libraryService.LastLoadWarning))
+                    {
+                        _mainViewModel.ShowTransientNotification(_libraryService.LastLoadWarning);
+                    }
                 }, System.Windows.Threading.DispatcherPriority.Background);
             }).ConfigureAwait(false);
 
+        if (_disposed)
+            return;
+
         await dispatcher.InvokeAsync(() =>
         {
+            if (_disposed)
+                return;
+
             HasFolders = _libraryService.Data.Folders.Count > 0;
             RefreshAllViews();
         }, System.Windows.Threading.DispatcherPriority.Background);
@@ -231,11 +293,35 @@ public partial class LibraryViewModel : ObservableObject
 
     private async Task UpgradeLegacyCoversInBackgroundAsync(Dispatcher dispatcher)
     {
-        bool upgraded = await _libraryService.UpgradeLegacyThumbnailsAsync().ConfigureAwait(false);
-        if (upgraded)
+        try
         {
-            await dispatcher.InvokeAsync(RefreshAllViews, DispatcherPriority.Background);
+            bool upgraded = await _libraryService.UpgradeLegacyThumbnailsAsync().ConfigureAwait(false);
+            if (upgraded && !_disposed)
+            {
+                await dispatcher.InvokeAsync(() =>
+                {
+                    if (!_disposed)
+                    {
+                        RefreshAllViews();
+                    }
+                }, DispatcherPriority.Background);
+            }
         }
+        catch
+        {
+            // Legacy thumbnail upgrade is best-effort.
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _searchDebounceTimer.Stop();
+        _searchDebounceTimer.Tick -= OnSearchDebounceTick;
+        _mainViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;
     }
 
     public async Task OnFirstEntryIfNeededAsync()
@@ -296,6 +382,21 @@ public partial class LibraryViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void SelectLayoutMode(string? modeStr)
+    {
+        if (int.TryParse(modeStr, out int raw) && Enum.IsDefined(typeof(LibraryLayoutMode), raw))
+        {
+            LayoutMode = (LibraryLayoutMode)raw;
+        }
+    }
+
+    partial void OnLayoutModeChanged(LibraryLayoutMode value)
+    {
+        _mainViewModel.LibraryLayoutMode = value;
+        _mainViewModel.RequestPersistState();
+    }
+
+    [RelayCommand]
     private async Task AddFolderAsync()
     {
         string? folder = _fileDialogService.PickFolder();
@@ -341,6 +442,7 @@ public partial class LibraryViewModel : ObservableObject
                             {
                                 DisplayedSongs.Add(s);
                             }
+                            AppendSongsToDisplayedRows(batch);
                             OnPropertyChanged(nameof(SongCountText));
                         }
                     }, System.Windows.Threading.DispatcherPriority.Background);
@@ -435,7 +537,14 @@ public partial class LibraryViewModel : ObservableObject
         if (string.IsNullOrEmpty(trimmed))
             return;
 
-        CustomPlaylist created = _libraryService.CreatePlaylist(trimmed);
+        string uniqueName = trimmed;
+        int suffix = 2;
+        while (Playlists.Any(p => string.Equals(p.Name, uniqueName, StringComparison.OrdinalIgnoreCase)))
+        {
+            uniqueName = $"{trimmed} ({suffix++})";
+        }
+
+        CustomPlaylist created = _libraryService.CreatePlaylist(uniqueName);
         Playlists.Add(created);
         SelectPlaylist(created);
     }
@@ -485,12 +594,12 @@ public partial class LibraryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void AddToQueue(LibrarySong? song)
+    private void PlayNext(LibrarySong? song)
     {
         if (song == null)
             return;
 
-        _ = _mainViewModel.EnqueueTrackAsync(song.FilePath);
+        _ = _mainViewModel.QueueTrackNextAsync(song.FilePath, song);
     }
 
     [RelayCommand]
@@ -683,22 +792,77 @@ public partial class LibraryViewModel : ObservableObject
                 s.DisplayAlbum.Contains(query, StringComparison.OrdinalIgnoreCase));
         }
 
-        DisplayedSongs.ReplaceAll(SortSongs(source));
+        var sorted = SortSongs(source).ToList();
+        DisplayedSongs.ReplaceAll(sorted);
+        RebuildDisplayedSongRows(sorted);
 
         SyncPlayingHighlight();
         OnPropertyChanged(nameof(SongCountText));
         OnPropertyChanged(nameof(IsEmpty));
     }
 
+    private void RebuildDisplayedSongRows(IReadOnlyList<LibrarySong> songs)
+    {
+        if (songs.Count == 0)
+        {
+            DisplayedSongRows.ReplaceAll(Array.Empty<SongRowPair>());
+            return;
+        }
+
+        var rows = new List<SongRowPair>((songs.Count + 1) / 2);
+        for (int i = 0; i < songs.Count; i += 2)
+        {
+            rows.Add(new SongRowPair
+            {
+                Left = songs[i],
+                Right = i + 1 < songs.Count ? songs[i + 1] : null
+            });
+        }
+        DisplayedSongRows.ReplaceAll(rows);
+    }
+
+    private void AppendSongsToDisplayedRows(IReadOnlyList<LibrarySong> songs)
+    {
+        if (songs.Count == 0)
+            return;
+
+        int i = 0;
+        if (DisplayedSongRows.Count > 0 && DisplayedSongRows[^1].Right == null)
+        {
+            DisplayedSongRows[^1] = new SongRowPair
+            {
+                Left = DisplayedSongRows[^1].Left,
+                Right = songs[0]
+            };
+            i = 1;
+        }
+
+        for (; i < songs.Count; i += 2)
+        {
+            DisplayedSongRows.Add(new SongRowPair
+            {
+                Left = songs[i],
+                Right = i + 1 < songs.Count ? songs[i + 1] : null
+            });
+        }
+    }
+
     private IEnumerable<LibrarySong> ResolvePlaylistSongs(CustomPlaylist playlist)
     {
-        var songMap = _libraryService.Data.Songs.ToDictionary(
-            s => Path.GetFullPath(s.FilePath),
-            StringComparer.OrdinalIgnoreCase);
+        var songMap = new Dictionary<string, LibrarySong>(StringComparer.OrdinalIgnoreCase);
+        foreach (LibrarySong s in _libraryService.Data.Songs)
+        {
+            string normalized = s.NormalizedPath;
+            if (!string.IsNullOrEmpty(normalized))
+            {
+                songMap.TryAdd(normalized, s);
+            }
+        }
 
         foreach (string p in playlist.SongPaths)
         {
-            if (songMap.TryGetValue(Path.GetFullPath(p), out LibrarySong? matched))
+            if (MusicLibraryService.TryNormalizePath(p, out string normalized) &&
+                songMap.TryGetValue(normalized, out LibrarySong? matched))
             {
                 yield return matched;
             }
@@ -722,16 +886,36 @@ public partial class LibraryViewModel : ObservableObject
         };
     }
 
-    private void SyncPlayingHighlight()
+    [RelayCommand(CanExecute = nameof(HasCurrentPlayingSong))]
+    private void LocateCurrentSong()
+    {
+        LibrarySong? target = ResolveCurrentPlayingSong();
+        if (target != null)
+        {
+            ScrollToSongRequested?.Invoke(this, target);
+        }
+    }
+
+    private LibrarySong? ResolveCurrentPlayingSong()
     {
         string? currentPath = _mainViewModel.CurrentTrack?.FilePath;
+        if (!MusicLibraryService.TryNormalizePath(currentPath, out string fullPath))
+            return null;
+
+        return DisplayedSongs.FirstOrDefault(s =>
+            string.Equals(s.NormalizedPath, fullPath, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void SyncPlayingHighlight()
+    {
+        bool hasCurrent = MusicLibraryService.TryNormalizePath(_mainViewModel.CurrentTrack?.FilePath, out string fullCurrentPath);
         foreach (LibrarySong song in DisplayedSongs)
         {
-            song.IsCurrentPlaying = !string.IsNullOrWhiteSpace(currentPath) &&
-                                    string.Equals(
-                                        Path.GetFullPath(song.FilePath),
-                                        Path.GetFullPath(currentPath),
-                                        StringComparison.OrdinalIgnoreCase);
+            song.IsCurrentPlaying = hasCurrent &&
+                                    string.Equals(song.NormalizedPath, fullCurrentPath, StringComparison.OrdinalIgnoreCase);
         }
+
+        OnPropertyChanged(nameof(HasCurrentPlayingSong));
+        LocateCurrentSongCommand.NotifyCanExecuteChanged();
     }
 }

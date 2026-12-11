@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using WatchiM.Views;
 
 namespace WatchiM.Services;
 
@@ -31,7 +32,8 @@ public static class WindowDragHelper
                 or System.Windows.Controls.ListViewItem
                 or TabItem
                 or TreeViewItem
-                or MenuItem)
+                or MenuItem
+                or ChibiModelControl)
             {
                 return false;
             }

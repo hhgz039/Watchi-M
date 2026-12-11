@@ -16,6 +16,18 @@ namespace WatchiM.Services;
 public sealed class ThemeService
 {
     private static readonly Duration TransitionDuration = new(TimeSpan.FromMilliseconds(300));
+    private static readonly CubicEase ThemeEase = CreateFrozenThemeEase();
+
+    private static CubicEase CreateFrozenThemeEase()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        ease.Freeze();
+        return ease;
+    }
+
+    private int _cachedAnimationFps = -1;
+    private Dictionary<string, ColorAnimation>? _cachedDarkAnimations;
+    private Dictionary<string, ColorAnimation>? _cachedLightAnimations;
 
     private sealed class ThemeColorSlot : Animatable
     {
@@ -86,7 +98,7 @@ public sealed class ThemeService
     private readonly Dictionary<string, ThemeColorSlot> _slots = new();
     private readonly Dictionary<string, SolidColorBrush> _boundBrushes = new();
     private readonly LinearGradientBrush _edgeGradientBrush;
-    private readonly HashSet<ResourceDictionary> _attachedDictionaries = new();
+    private readonly List<WeakReference<ResourceDictionary>> _attachedDictionaries = [];
     private double _libBodyFontSize = 13.0;
     private double _libTitleFontSize = 15.0;
     private double _libMetaFontSize = 11.0;
@@ -141,6 +153,18 @@ public sealed class ThemeService
         EnsureAppResourcesAttached();
     }
 
+    public void DetachFromElement(FrameworkElement element)
+    {
+        ResourceDictionary target = element.Resources;
+        for (int i = _attachedDictionaries.Count - 1; i >= 0; i--)
+        {
+            if (!_attachedDictionaries[i].TryGetTarget(out ResourceDictionary? dict) || ReferenceEquals(dict, target))
+            {
+                _attachedDictionaries.RemoveAt(i);
+            }
+        }
+    }
+
     private void EnsureAppResourcesAttached()
     {
         if (_appResourcesAttached || Application.Current?.Resources is not ResourceDictionary appRes)
@@ -152,7 +176,23 @@ public sealed class ThemeService
 
     private void ApplyToDictionary(ResourceDictionary resources)
     {
-        _attachedDictionaries.Add(resources);
+        bool alreadyTracked = false;
+        for (int i = _attachedDictionaries.Count - 1; i >= 0; i--)
+        {
+            if (!_attachedDictionaries[i].TryGetTarget(out ResourceDictionary? existing))
+            {
+                _attachedDictionaries.RemoveAt(i);
+            }
+            else if (ReferenceEquals(existing, resources))
+            {
+                alreadyTracked = true;
+            }
+        }
+        if (!alreadyTracked)
+        {
+            _attachedDictionaries.Add(new WeakReference<ResourceDictionary>(resources));
+        }
+
         foreach ((string key, SolidColorBrush brush) in _boundBrushes)
         {
             resources[key] = brush;
@@ -174,7 +214,7 @@ public sealed class ThemeService
         double nextBody = Math.Round(Math.Clamp(bodyFontSize * scale, 11.0, 28.0) * 2.0) / 2.0;
         double nextTitle = Math.Round((nextBody + 2.0 * scale) * 2.0) / 2.0;
         double nextMeta = Math.Round(Math.Max(10.0, nextBody - 2.0 * scale) * 2.0) / 2.0;
-        double nextControl = Math.Round(Math.Clamp(30.0 * scale, 26.0, 50.0));
+        double nextControl = Math.Round(Math.Clamp(Math.Max(30.0 * scale, nextBody + 14.0), 26.0, 54.0));
         double nextThumb = Math.Round(Math.Clamp(40.0 * scale, 34.0, 70.0));
         double nextCard = Math.Round(Math.Clamp(166.0 * scale, 148.0, 270.0));
         double nextCover = Math.Round(nextCard - 22.0);
@@ -200,8 +240,13 @@ public sealed class ThemeService
         _libAlbumCoverSize = nextCover;
 
         EnsureAppResourcesAttached();
-        foreach (ResourceDictionary dict in _attachedDictionaries)
+        for (int i = _attachedDictionaries.Count - 1; i >= 0; i--)
         {
+            if (!_attachedDictionaries[i].TryGetTarget(out ResourceDictionary? dict))
+            {
+                _attachedDictionaries.RemoveAt(i);
+                continue;
+            }
             UpdateResourceIfChanged(dict, "LibBodyFontSize", _libBodyFontSize);
             UpdateResourceIfChanged(dict, "LibTitleFontSize", _libTitleFontSize);
             UpdateResourceIfChanged(dict, "LibMetaFontSize", _libMetaFontSize);
@@ -226,19 +271,15 @@ public sealed class ThemeService
         EnsureAppResourcesAttached();
 
         Dictionary<string, Color> target = isDark ? DarkPalette : LightPalette;
-        var easing = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        Dictionary<string, ColorAnimation>? animations = animate ? GetOrBuildThemeAnimations(isDark) : null;
 
         foreach ((string key, Color targetColor) in target)
         {
             if (!_slots.TryGetValue(key, out ThemeColorSlot? slot))
                 continue;
 
-            if (animate)
+            if (animations != null && animations.TryGetValue(key, out ColorAnimation? anim))
             {
-                var anim = new ColorAnimation(targetColor, TransitionDuration)
-                {
-                    EasingFunction = easing
-                };
                 slot.BeginAnimation(ThemeColorSlot.ColorProperty, anim);
             }
             else
@@ -247,5 +288,34 @@ public sealed class ThemeService
                 slot.Color = targetColor;
             }
         }
+    }
+
+    private Dictionary<string, ColorAnimation> GetOrBuildThemeAnimations(bool isDark)
+    {
+        int desiredFps = ShaderAccelerationService.Instance.DesiredAnimationFrameRate;
+        if (_cachedAnimationFps != desiredFps || _cachedDarkAnimations == null || _cachedLightAnimations == null)
+        {
+            _cachedDarkAnimations = BuildFrozenAnimations(DarkPalette, desiredFps);
+            _cachedLightAnimations = BuildFrozenAnimations(LightPalette, desiredFps);
+            _cachedAnimationFps = desiredFps;
+        }
+
+        return isDark ? _cachedDarkAnimations : _cachedLightAnimations;
+    }
+
+    private static Dictionary<string, ColorAnimation> BuildFrozenAnimations(Dictionary<string, Color> palette, int desiredFps)
+    {
+        var dict = new Dictionary<string, ColorAnimation>(palette.Count, StringComparer.Ordinal);
+        foreach ((string key, Color targetColor) in palette)
+        {
+            var anim = new ColorAnimation(targetColor, TransitionDuration)
+            {
+                EasingFunction = ThemeEase
+            };
+            Timeline.SetDesiredFrameRate(anim, desiredFps);
+            anim.Freeze();
+            dict[key] = anim;
+        }
+        return dict;
     }
 }

@@ -8,16 +8,16 @@ namespace WatchiM.Models;
 public partial class EqualizerPreset : ObservableObject
 {
     public string Name { get; }
-    public double[] Gains { get; }
+    public IReadOnlyList<double> Gains { get; }
     public bool IsCustom { get; }
 
     [ObservableProperty]
     private bool _isActive;
 
-    public EqualizerPreset(string name, double[] gains, bool isActive = false, bool isCustom = false)
+    public EqualizerPreset(string name, IReadOnlyList<double> gains, bool isActive = false, bool isCustom = false)
     {
         Name = name;
-        Gains = gains;
+        Gains = gains.ToArray();
         _isActive = isActive;
         IsCustom = isCustom;
     }

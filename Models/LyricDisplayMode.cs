@@ -6,6 +6,7 @@ namespace WatchiM.Models;
 public enum LyricDisplayMode
 {
     Classic = 0,
+    Perspective3D = 1,
     UltraTilt3D = 2,
     Hidden = 3
 }

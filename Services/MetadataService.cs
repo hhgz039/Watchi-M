@@ -93,8 +93,12 @@ public sealed class MetadataService
     private static void ExtractMetadata(TagLib.File file, TrackItem item)
     {
         item.Title = file.Tag.Title?.Trim() ?? string.Empty;
-        item.Artist = file.Tag.FirstPerformer?.Trim()
-                      ?? string.Join(" / ", file.Tag.Performers.Where(p => !string.IsNullOrWhiteSpace(p)));
+        string? firstPerformer = file.Tag.FirstPerformer?.Trim();
+        item.Artist = !string.IsNullOrWhiteSpace(firstPerformer)
+            ? firstPerformer
+            : string.Join(" / ", (file.Tag.Performers ?? Array.Empty<string>())
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Select(p => p.Trim()));
         item.Album = file.Tag.Album?.Trim() ?? string.Empty;
         item.Duration = file.Properties.Duration;
         item.SampleRate = file.Properties.AudioSampleRate;
@@ -116,15 +120,21 @@ public sealed class MetadataService
             if (thumb == null)
                 return null;
 
+            // Encode PNG off-lock so parallel metadata reads do not stall each other behind CacheWriteGate.
+            using var pngStream = new MemoryStream();
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(thumb));
+            encoder.Save(pngStream);
+            byte[] pngBytes = pngStream.ToArray();
+
             lock (CacheWriteGate)
             {
                 if (!File.Exists(cachePath))
                 {
                     Directory.CreateDirectory(coverCacheDir);
-                    var encoder = new PngBitmapEncoder();
-                    encoder.Frames.Add(BitmapFrame.Create(thumb));
-                    using var fs = File.Create(cachePath);
-                    encoder.Save(fs);
+                    string tmpPath = cachePath + ".tmp";
+                    File.WriteAllBytes(tmpPath, pngBytes);
+                    File.Move(tmpPath, cachePath, overwrite: true);
                 }
             }
 
@@ -162,30 +172,7 @@ public sealed class MetadataService
             if (pic?.Data?.Data == null || pic.Data.Data.Length == 0)
                 return null;
 
-            Directory.CreateDirectory(coverCacheDir);
-            byte[] hash = SHA256.HashData(pic.Data.Data);
-            string hashName = Convert.ToHexString(hash)[..16].ToLowerInvariant();
-            string cachePath = Path.Combine(coverCacheDir, $"{hashName}_hd.png");
-
-            if (!File.Exists(cachePath))
-            {
-                BitmapSource? thumb = DecodeImageBytes(pic.Data.Data, LibraryCoverPixelWidth);
-                if (thumb == null)
-                    return null;
-
-                lock (CacheWriteGate)
-                {
-                    if (!File.Exists(cachePath))
-                    {
-                        var encoder = new PngBitmapEncoder();
-                        encoder.Frames.Add(BitmapFrame.Create(thumb));
-                        using var fs = File.Create(cachePath);
-                        encoder.Save(fs);
-                    }
-                }
-            }
-
-            return cachePath;
+            return SaveThumbnailBytesToCache(pic.Data.Data, coverCacheDir);
         }
         catch
         {
@@ -200,11 +187,13 @@ public sealed class MetadataService
 
         try
         {
+            // Load via stream instead of Uri(string) so file paths containing '#' or '%' never fail URI parsing.
+            using var fs = new FileStream(cachePath, FileMode.Open, FileAccess.Read, FileShare.Read);
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
             bitmap.DecodePixelWidth = LibraryCoverPixelWidth;
-            bitmap.UriSource = new Uri(cachePath!, UriKind.Absolute);
+            bitmap.StreamSource = fs;
             bitmap.EndInit();
             bitmap.Freeze();
             return bitmap;
@@ -217,20 +206,42 @@ public sealed class MetadataService
 
     public string? ReadEmbeddedLyrics(string filePath)
     {
+        IReadOnlyList<string> candidates = ReadEmbeddedLyricCandidates(filePath);
+        return candidates.Count > 0 ? candidates[0] : null;
+    }
+
+    public IReadOnlyList<string> ReadEmbeddedLyricCandidates(string filePath)
+    {
+        var results = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        void AddCandidate(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return;
+
+            string trimmed = text.Trim();
+            if (seen.Add(trimmed))
+            {
+                results.Add(trimmed);
+            }
+        }
+
         try
         {
             using var file = TagLib.File.Create(filePath);
 
-            // 1. Standard TagLib Lyrics (ID3v2 USLT, Vorbis LYRICS, etc.)
-            if (!string.IsNullOrWhiteSpace(file.Tag.Lyrics))
-                return file.Tag.Lyrics;
-
-            // 2. ID3v2 SYLT (Synchronized Lyrics Frame)
+            // 1. Synchronized embedded lyrics first (ID3v2 SYLT, Xiph SYNCEDLYRICS) so untimed USLT never shadows timed lyrics.
             if (file.GetTag(TagLib.TagTypes.Id3v2) is TagLib.Id3v2.Tag id3v2)
             {
-                var sylt = id3v2.GetFrames<SynchronisedLyricsFrame>().FirstOrDefault();
-                if (sylt?.Text != null && sylt.Text.Length > 0)
+                foreach (SynchronisedLyricsFrame sylt in id3v2.GetFrames<SynchronisedLyricsFrame>())
                 {
+                    if (sylt.Format != TimestampFormat.AbsoluteMilliseconds && sylt.Format != TimestampFormat.Unknown)
+                        continue;
+
+                    if (sylt.Text == null || sylt.Text.Length == 0)
+                        continue;
+
                     var sb = new StringBuilder();
                     foreach (SynchedText line in sylt.Text.OrderBy(t => t.Time))
                     {
@@ -248,28 +259,40 @@ public sealed class MetadataService
                     }
 
                     if (sb.Length > 0)
-                        return sb.ToString();
+                    {
+                        AddCandidate(sb.ToString());
+                    }
                 }
             }
 
-            // 3. Vorbis / FLAC XiphComment custom lyric fields
             if (file.GetTag(TagLib.TagTypes.Xiph) is TagLib.Ogg.XiphComment xiph)
             {
-                foreach (string key in new[] { "LYRICS", "SYNCEDLYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS" })
+                foreach (string key in new[] { "SYNCEDLYRICS", "LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS" })
                 {
                     string[] vals = xiph.GetField(key);
                     string joined = string.Join("\n", vals.Where(v => !string.IsNullOrWhiteSpace(v)));
-                    if (!string.IsNullOrWhiteSpace(joined))
-                        return joined;
+                    AddCandidate(joined);
                 }
             }
 
-            return null;
+            // 2. Multiple ID3v2 USLT frames (often one plain text and one LRC-timed frame).
+            if (file.GetTag(TagLib.TagTypes.Id3v2) is TagLib.Id3v2.Tag id3Tag)
+            {
+                foreach (UnsynchronisedLyricsFrame uslt in id3Tag.GetFrames<UnsynchronisedLyricsFrame>())
+                {
+                    AddCandidate(uslt.Text);
+                }
+            }
+
+            // 3. Generic TagLib Lyrics (covers Apple/MP4 tags and single-tag containers).
+            AddCandidate(file.Tag.Lyrics);
         }
         catch
         {
-            return null;
+            // Ignore malformed tags gracefully.
         }
+
+        return results;
     }
 
     private static BitmapSource? DecodeImageBytes(byte[] bytes, int decodeWidth)
@@ -298,8 +321,14 @@ public sealed class MetadataService
             ? source
             : new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
 
-        int stride = w * 4;
-        int neededBytes = stride * h;
+        long strideLong = (long)w * 4L;
+        long neededBytesLong = strideLong * h;
+        const long maxTrimBufferBytes = 64L * 1024L * 1024L;
+        if (strideLong <= 0 || neededBytesLong <= 0 || neededBytesLong > maxTrimBufferBytes)
+            return source;
+
+        int stride = (int)strideLong;
+        int neededBytes = (int)neededBytesLong;
         byte[] pixels = ArrayPool<byte>.Shared.Rent(neededBytes);
         try
         {

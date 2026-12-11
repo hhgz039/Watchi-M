@@ -10,8 +10,13 @@ namespace WatchiM.Services;
 /// </summary>
 public sealed class TrayIconService : IDisposable
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
     private readonly NotifyIcon _notifyIcon;
     private readonly ToolStripMenuItem _topmostItem;
+    private IntPtr _fallbackHicon;
+    private volatile bool _disposed;
     private readonly ToolStripMenuItem _toggleWindowItem;
 
     public event EventHandler? ToggleWindowRequested;
@@ -70,7 +75,7 @@ public sealed class TrayIconService : IDisposable
         _notifyIcon = new NotifyIcon
         {
             Text = "Watchi M - 桌面悬浮音乐播放器",
-            Icon = LoadTrayIcon(),
+            Icon = LoadTrayIcon(out _fallbackHicon),
             ContextMenuStrip = menu,
             Visible = true
         };
@@ -80,22 +85,57 @@ public sealed class TrayIconService : IDisposable
 
     public void UpdateTopmostState(bool isTopmost)
     {
-        _topmostItem.Checked = isTopmost;
+        if (_disposed)
+            return;
+
+        try { _topmostItem.Checked = isTopmost; } catch { }
     }
 
     public void UpdateTooltip(string text)
     {
-        // NotifyIcon.Text is limited to 63 characters on Windows.
-        _notifyIcon.Text = text.Length > 63 ? text[..63] : text;
+        if (_disposed)
+            return;
+
+        try
+        {
+            // NotifyIcon.Text is limited to 63 characters on Windows.
+            _notifyIcon.Text = text.Length > 63 ? text[..63] : text;
+        }
+        catch
+        {
+        }
     }
 
     public void ShowBalloon(string title, string message)
     {
-        _notifyIcon.ShowBalloonTip(3000, title, message, ToolTipIcon.Info);
+        if (_disposed)
+            return;
+
+        try { _notifyIcon.ShowBalloonTip(3000, title, message, ToolTipIcon.Info); } catch { }
     }
 
-    private static Icon LoadTrayIcon()
+    public static void ApplyWindowIcon(System.Windows.Window window)
     {
+        try
+        {
+            string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "watchi_m.ico");
+            if (File.Exists(iconPath))
+            {
+                window.Icon = System.Windows.Media.Imaging.BitmapFrame.Create(
+                    new Uri(iconPath, UriKind.Absolute),
+                    System.Windows.Media.Imaging.BitmapCreateOptions.DelayCreation,
+                    System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            }
+        }
+        catch
+        {
+            // Keep default Win32 executable icon if external ico is unavailable.
+        }
+    }
+
+    private static Icon LoadTrayIcon(out IntPtr hIconToDestroy)
+    {
+        hIconToDestroy = IntPtr.Zero;
         try
         {
             string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "watchi_m.ico");
@@ -108,7 +148,8 @@ public sealed class TrayIconService : IDisposable
             var streamInfo = System.Windows.Application.GetResourceStream(uri);
             if (streamInfo != null)
             {
-                return new Icon(streamInfo.Stream);
+                using Stream stream = streamInfo.Stream;
+                return new Icon(stream);
             }
         }
         catch
@@ -129,14 +170,24 @@ public sealed class TrayIconService : IDisposable
             g.FillEllipse(centerBrush, 10, 10, 12, 12);
         }
 
-        return Icon.FromHandle(bmp.GetHicon());
+        hIconToDestroy = bmp.GetHicon();
+        return Icon.FromHandle(hIconToDestroy);
     }
 
     public void Dispose()
     {
-        _notifyIcon.Visible = false;
-        _notifyIcon.ContextMenuStrip?.Dispose();
-        _notifyIcon.Dispose();
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        try { _notifyIcon.Visible = false; } catch { }
+        try { _notifyIcon.ContextMenuStrip?.Dispose(); } catch { }
+        try { _notifyIcon.Dispose(); } catch { }
+        IntPtr hIcon = Interlocked.Exchange(ref _fallbackHicon, IntPtr.Zero);
+        if (hIcon != IntPtr.Zero)
+        {
+            try { DestroyIcon(hIcon); } catch { }
+        }
     }
 
     private sealed class DarkGlowMenuRenderer : ToolStripProfessionalRenderer

@@ -20,7 +20,8 @@ public sealed class EqualizerSampleProvider : ISampleProvider
     ];
 
     // Standard ~1-octave Q for smooth adjacent band transitions without resonant spikes.
-    private const float BandQ = 1.05f;
+    public const float DefaultBandQ = 1.05f;
+    private const float BandQ = DefaultBandQ;
     private const int ControlBlockFrames = 32;
 
     private readonly ISampleProvider _source;
@@ -28,6 +29,7 @@ public sealed class EqualizerSampleProvider : ISampleProvider
     private readonly int _sampleRate;
     private readonly float _smoothCoeff;
     private readonly BiQuadFilter[,] _filters;
+    private readonly bool[] _bandSupported = new bool[10];
     private readonly float[] _targetGains = new float[10];
     private readonly float[] _currentGains = new float[10];
     private volatile bool _isEnabled = true;
@@ -55,16 +57,20 @@ public sealed class EqualizerSampleProvider : ISampleProvider
         _smoothCoeff = 1.0f - MathF.Exp((float)(-blockSeconds / 0.018));
 
         _filters = new BiQuadFilter[_channels, 10];
+        float nyquistLimit = _sampleRate * 0.45f;
 
         for (int b = 0; b < 10; b++)
         {
-            float gain = initialGains != null && b < initialGains.Count
+            bool supported = BandFrequencies[b] <= nyquistLimit;
+            _bandSupported[b] = supported;
+
+            float gain = supported && initialGains != null && b < initialGains.Count
                 ? ClampGain((float)initialGains[b])
                 : 0f;
             _targetGains[b] = gain;
             _currentGains[b] = isEnabled ? gain : 0f;
 
-            float freq = Math.Min(BandFrequencies[b], _sampleRate * 0.45f);
+            float freq = Math.Min(BandFrequencies[b], nyquistLimit);
             for (int c = 0; c < _channels; c++)
             {
                 _filters[c, b] = BiQuadFilter.PeakingEQ(_sampleRate, freq, BandQ, _currentGains[b]);
@@ -79,7 +85,8 @@ public sealed class EqualizerSampleProvider : ISampleProvider
         if (bandIndex < 0 || bandIndex >= 10)
             return;
 
-        Volatile.Write(ref _targetGains[bandIndex], ClampGain((float)gainDb));
+        float target = _bandSupported[bandIndex] ? ClampGain((float)gainDb) : 0f;
+        Volatile.Write(ref _targetGains[bandIndex], target);
     }
 
     public void UpdateAllBands(IReadOnlyList<double> gains)
@@ -88,6 +95,10 @@ public sealed class EqualizerSampleProvider : ISampleProvider
         for (int i = 0; i < count; i++)
         {
             UpdateBandGain(i, gains[i]);
+        }
+        for (int i = count; i < 10; i++)
+        {
+            UpdateBandGain(i, 0.0);
         }
     }
 
@@ -106,9 +117,11 @@ public sealed class EqualizerSampleProvider : ISampleProvider
             int blockFrames = Math.Min(ControlBlockFrames, totalFrames - frameIndex);
             float targetPreamp = StepSmoothingAndUpdateFilters(targetMix);
 
-            // Fast clean pass-through when EQ is bypassed and smoothed gains have settled to zero.
-            bool isSettledBypass = targetMix == 0f && _currentEnabledMix < 0.001f && MathF.Abs(_currentPreamp - 1.0f) < 0.001f;
-            if (isSettledBypass && AreAllCurrentGainsNearZero())
+            // Fast clean pass-through when EQ is bypassed OR all 10 bands are settled flat at 0 dB.
+            bool isSettledIdentity = MathF.Abs(_currentEnabledMix - targetMix) < 0.001f
+                                     && MathF.Abs(_currentPreamp - 1.0f) < 0.001f
+                                     && AreAllCurrentGainsNearZero();
+            if (isSettledIdentity)
             {
                 frameIndex += blockFrames;
                 continue;
@@ -127,7 +140,7 @@ public sealed class EqualizerSampleProvider : ISampleProvider
                     float sample = buffer[framePos + c] * _currentPreamp;
                     for (int b = 0; b < 10; b++)
                     {
-                        if (MathF.Abs(_currentGains[b]) >= 0.01f)
+                        if (_bandSupported[b] && MathF.Abs(_currentGains[b]) >= 0.01f)
                         {
                             sample = _filters[c, b].Transform(sample);
                         }
@@ -138,6 +151,13 @@ public sealed class EqualizerSampleProvider : ISampleProvider
 
             _currentPreamp = targetPreamp;
             frameIndex += blockFrames;
+        }
+
+        // Apply current preamp attenuation to any sub-frame trailing samples so no sample bypasses headroom control.
+        int processedSamples = totalFrames * _channels;
+        for (int i = processedSamples; i < samplesRead; i++)
+        {
+            buffer[offset + i] *= _currentPreamp;
         }
 
         return samplesRead;
@@ -156,6 +176,12 @@ public sealed class EqualizerSampleProvider : ISampleProvider
 
         for (int b = 0; b < 10; b++)
         {
+            if (!_bandSupported[b])
+            {
+                _currentGains[b] = 0f;
+                continue;
+            }
+
             float desired = Volatile.Read(ref _targetGains[b]) * _currentEnabledMix;
             float current = _currentGains[b];
             float diff = desired - current;
@@ -164,19 +190,17 @@ public sealed class EqualizerSampleProvider : ISampleProvider
             {
                 float next = current + diff * _smoothCoeff;
                 _currentGains[b] = next;
-                float freq = Math.Min(BandFrequencies[b], _sampleRate * 0.45f);
                 for (int c = 0; c < _channels; c++)
                 {
-                    _filters[c, b].SetPeakingEq(_sampleRate, freq, BandQ, next);
+                    _filters[c, b].SetPeakingEq(_sampleRate, BandFrequencies[b], BandQ, next);
                 }
             }
             else if (diff != 0f)
             {
                 _currentGains[b] = desired;
-                float freq = Math.Min(BandFrequencies[b], _sampleRate * 0.45f);
                 for (int c = 0; c < _channels; c++)
                 {
-                    _filters[c, b].SetPeakingEq(_sampleRate, freq, BandQ, desired);
+                    _filters[c, b].SetPeakingEq(_sampleRate, BandFrequencies[b], BandQ, desired);
                 }
             }
         }

@@ -1,6 +1,13 @@
 bin/
 obj/
 build/
+publish/
 .vs/
 *.user
 *.suo
+*.log
+*.pdb
+*.tmp
+*.bak
+*.avi
+*.mp4
