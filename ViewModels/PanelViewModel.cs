@@ -33,6 +33,8 @@ public partial class PanelViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isCreatingPreset;
+    private bool _disposed;
+    private CancellationTokenSource? _eqPersistDebounceCts;
 
     [ObservableProperty]
     private string _newPresetName = string.Empty;
@@ -59,12 +61,21 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     private bool _isSoftLimiterEnabled = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CrossfadeDisplayText))]
+    private double _crossfadeSeconds;
+
+    public string CrossfadeDisplayText => CrossfadeSeconds <= 0.05 ? "关 (无缝)" : $"{CrossfadeSeconds:0.#} 秒";
+
+    [ObservableProperty]
     private double _vinylSecondsPerRevolution = 8.0;
 
     [ObservableProperty]
     private string _activePresetName = "原声";
 
     public string TrackCountText => $"共 {Tracks.Count} 首";
+    public bool HasCurrentPlayingTrack => ResolveCurrentPlayingTrack() != null;
+
+    public event EventHandler<TrackItem>? ScrollToTrackRequested;
 
     public PanelViewModel(
         AudioEngine audioEngine,
@@ -102,6 +113,8 @@ public partial class PanelViewModel : ObservableObject, IDisposable
             UseExclusiveMode = settings.UseExclusiveMode;
             IsEqualizerEnabled = settings.IsEqualizerEnabled;
             IsSoftLimiterEnabled = settings.IsSoftLimiterEnabled;
+            CrossfadeSeconds = Math.Clamp(settings.CrossfadeSeconds, 0.0, 12.0);
+            _audioEngine.CrossfadeSeconds = CrossfadeSeconds;
             VinylSecondsPerRevolution = settings.VinylSecondsPerRevolution;
             PanelWindowLeft = settings.PanelWindowLeft;
             PanelWindowTop = settings.PanelWindowTop;
@@ -130,7 +143,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
                 EqualizerBands[i].GainDb = Math.Clamp(settings.EqualizerGains[i], -12.0, 12.0);
             }
 
-            SyncActivePresetFromGains();
+            RestorePresetSelectionFromSettings(settings.ActiveEqualizerPresetName);
             RefreshDevicesInternal(settings.AudioDeviceId);
             UpdatePipelineText(null);
         }
@@ -164,13 +177,27 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void TogglePin()
     {
-        IsPinned = !IsPinned;
+        IsWindowPinned = !IsWindowPinned;
     }
 
     partial void OnIsPinnedChanged(bool value)
     {
         _ = value;
+        OnPropertyChanged(nameof(IsWindowPinned));
         _mainViewModel.RequestPersistState();
+    }
+
+    public bool IsWindowPinned
+    {
+        get => _mainViewModel.IsTopmost;
+        set
+        {
+            if (_mainViewModel.IsTopmost != value)
+            {
+                _mainViewModel.IsTopmost = value;
+                OnPropertyChanged(nameof(IsWindowPinned));
+            }
+        }
     }
 
     [RelayCommand]
@@ -209,6 +236,42 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         {
             _mainViewModel.PlayTrack(track);
         }
+    }
+
+    [RelayCommand]
+    private void PlayNextTrack(TrackItem? track)
+    {
+        if (track == null)
+            return;
+
+        _ = _mainViewModel.QueueTrackNextAsync(track.FilePath).ContinueWith(
+            t =>
+            {
+                string msg = t.Exception?.GetBaseException().Message ?? "未知错误";
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+                    _mainViewModel.ShowTransientNotification($"队列插入失败：{msg}"));
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentPlayingTrack))]
+    private void LocateCurrentTrack()
+    {
+        TrackItem? target = ResolveCurrentPlayingTrack();
+        if (target != null)
+        {
+            ScrollToTrackRequested?.Invoke(this, target);
+        }
+    }
+
+    private TrackItem? ResolveCurrentPlayingTrack()
+    {
+        if (_mainViewModel.CurrentTrack is TrackItem current && Tracks.Contains(current))
+            return current;
+
+        return Tracks.FirstOrDefault(t => t.IsPlaying);
     }
 
     [RelayCommand]
@@ -257,7 +320,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         _suppressDeviceSync = true;
         try
         {
-            for (int i = 0; i < 10 && i < preset.Gains.Length; i++)
+            for (int i = 0; i < 10 && i < preset.Gains.Count; i++)
             {
                 EqualizerBands[i].GainDb = preset.Gains[i];
             }
@@ -268,6 +331,8 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         }
 
         SetActivePreset(preset.Name);
+        CancelEqualizerPersistDebounce();
+        _mainViewModel.RequestPersistState();
     }
 
     [RelayCommand]
@@ -354,37 +419,113 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         _mainViewModel.RequestPersistState();
     }
 
-    private void SetActivePreset(string name)
+    private void SetActivePreset(string? name)
     {
-        ActivePresetName = name;
+        ActivePresetName = string.IsNullOrWhiteSpace(name) ? "未命名调音" : name;
         foreach (var p in Presets)
         {
-            p.IsActive = string.Equals(p.Name, name, StringComparison.Ordinal);
+            p.IsActive = name != null && string.Equals(p.Name, name, StringComparison.Ordinal);
         }
+    }
+
+    public string ExportActivePresetName()
+    {
+        return Presets.FirstOrDefault(p => p.IsActive)?.Name ?? string.Empty;
+    }
+
+    private void RestorePresetSelectionFromSettings(string? savedPresetName)
+    {
+        if (!string.IsNullOrWhiteSpace(savedPresetName))
+        {
+            var preferred = Presets.FirstOrDefault(p =>
+                string.Equals(p.Name, savedPresetName, StringComparison.OrdinalIgnoreCase));
+            if (preferred != null && GainsMatchPreset(preferred))
+            {
+                SetActivePreset(preferred.Name);
+                return;
+            }
+        }
+
+        SyncActivePresetFromGains();
+        if (Presets.Any(p => p.IsActive))
+            return;
+
+        // Heal legacy configs where SettingsService previously clamped negative EQ bands to 0.
+        if (savedPresetName == null)
+        {
+            EqualizerPreset? healedPreset = null;
+            int matchCount = 0;
+            foreach (var preset in Presets)
+            {
+                if (!MatchesPresetWithZeroedNegatives(preset))
+                    continue;
+
+                healedPreset = preset;
+                matchCount++;
+                if (matchCount > 1)
+                    break;
+            }
+
+            if (matchCount == 1 && healedPreset != null)
+            {
+                for (int i = 0; i < 10 && i < healedPreset.Gains.Count; i++)
+                {
+                    EqualizerBands[i].GainDb = healedPreset.Gains[i];
+                }
+
+                SetActivePreset(healedPreset.Name);
+            }
+        }
+    }
+
+    private bool GainsMatchPreset(EqualizerPreset preset)
+    {
+        for (int i = 0; i < 10 && i < preset.Gains.Count; i++)
+        {
+            if (Math.Abs(EqualizerBands[i].GainDb - preset.Gains[i]) > 0.05)
+                return false;
+        }
+
+        return true;
+    }
+
+    private bool MatchesPresetWithZeroedNegatives(EqualizerPreset preset)
+    {
+        if (preset.Gains.Count < 10)
+            return false;
+
+        bool hasNegativeBand = false;
+        for (int i = 0; i < 10; i++)
+        {
+            double targetGain = preset.Gains[i];
+            double loadedGain = EqualizerBands[i].GainDb;
+            if (targetGain < -0.05)
+            {
+                hasNegativeBand = true;
+                if (Math.Abs(loadedGain) > 0.05)
+                    return false;
+            }
+            else if (Math.Abs(loadedGain - targetGain) > 0.05)
+            {
+                return false;
+            }
+        }
+
+        return hasNegativeBand;
     }
 
     private void SyncActivePresetFromGains()
     {
         foreach (var p in Presets)
         {
-            bool match = true;
-            for (int i = 0; i < 10; i++)
-            {
-                if (Math.Abs(EqualizerBands[i].GainDb - p.Gains[i]) > 0.05)
-                {
-                    match = false;
-                    break;
-                }
-            }
-
-            if (match)
+            if (GainsMatchPreset(p))
             {
                 SetActivePreset(p.Name);
                 return;
             }
         }
 
-        SetActivePreset("自定义");
+        SetActivePreset(null);
     }
 
     private void RefreshDevicesInternal(string? preferredDeviceId)
@@ -433,11 +574,36 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     partial void OnIsEqualizerEnabledChanged(bool value)
     {
         _audioEngine.IsEqualizerEnabled = value;
+        if (!_suppressDeviceSync)
+        {
+            _mainViewModel.RequestPersistState();
+        }
     }
 
     partial void OnIsSoftLimiterEnabledChanged(bool value)
     {
         _audioEngine.IsSoftLimiterEnabled = value;
+        if (!_suppressDeviceSync)
+        {
+            _mainViewModel.RequestPersistState();
+        }
+    }
+
+    partial void OnCrossfadeSecondsChanged(double value)
+    {
+        double safe = double.IsFinite(value) ? Math.Clamp(Math.Round(value * 2.0) / 2.0, 0.0, 12.0) : 0.0;
+        if (Math.Abs(safe - value) > 0.001)
+        {
+            CrossfadeSeconds = safe;
+            return;
+        }
+
+        _audioEngine.CrossfadeSeconds = safe;
+        if (!_suppressDeviceSync)
+        {
+            _mainViewModel.NotifyCrossfadeSettingChanged();
+            ScheduleEqualizerPersist();
+        }
     }
 
     partial void OnVinylSecondsPerRevolutionChanged(double value)
@@ -455,6 +621,15 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         {
             VinylSecondsPerRevolution = _mainViewModel.VinylSecondsPerRevolution;
         }
+        else if (e.PropertyName == nameof(MainViewModel.CurrentTrack))
+        {
+            OnPropertyChanged(nameof(HasCurrentPlayingTrack));
+            LocateCurrentTrackCommand.NotifyCanExecuteChanged();
+        }
+        else if (e.PropertyName == nameof(MainViewModel.IsTopmost))
+        {
+            OnPropertyChanged(nameof(IsWindowPinned));
+        }
     }
 
     private void OnBandGainChanged(int index, double gainDb)
@@ -463,12 +638,73 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         if (!_suppressDeviceSync)
         {
             SyncActivePresetFromGains();
+            ScheduleEqualizerPersist();
         }
+    }
+
+    private void CancelEqualizerPersistDebounce()
+    {
+        var previous = Interlocked.Exchange(ref _eqPersistDebounceCts, null);
+        if (previous != null)
+        {
+            try { previous.Cancel(); } catch { }
+            previous.Dispose();
+        }
+    }
+
+    private void ScheduleEqualizerPersist()
+    {
+        if (_disposed)
+            return;
+
+        var cts = new CancellationTokenSource();
+        CancellationToken token = cts.Token;
+        var previous = Interlocked.Exchange(ref _eqPersistDebounceCts, cts);
+        if (previous != null)
+        {
+            try { previous.Cancel(); } catch { }
+            previous.Dispose();
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(250, token).ConfigureAwait(false);
+                if (_disposed || token.IsCancellationRequested)
+                    return;
+
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+                {
+                    _ = dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (!_disposed && !token.IsCancellationRequested)
+                        {
+                            _mainViewModel.RequestPersistState();
+                        }
+                    }));
+                }
+                else
+                {
+                    _mainViewModel.RequestPersistState();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"[PanelViewModel] Deferred EQ persist failed: {ex.Message}");
+            }
+        });
     }
 
     private void OnTracksCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         OnPropertyChanged(nameof(TrackCountText));
+        OnPropertyChanged(nameof(HasCurrentPlayingTrack));
+        LocateCurrentTrackCommand.NotifyCanExecuteChanged();
     }
 
     private void OnPipelineStatusChanged(object? sender, AudioPipelineStatus status)
@@ -499,6 +735,10 @@ public partial class PanelViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+
+        _disposed = true;
         _playlistService.Tracks.CollectionChanged -= OnTracksCollectionChanged;
         _audioEngine.PipelineStatusChanged -= OnPipelineStatusChanged;
         _mainViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;
