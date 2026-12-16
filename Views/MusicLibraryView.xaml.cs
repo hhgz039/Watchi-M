@@ -355,7 +355,7 @@ public partial class MusicLibraryView : UserControl
     private void AnimateActiveTabCardsStagger(int tabIndex)
     {
         Border[] cards = tabIndex == 1
-            ? [PlayerSettingsCard1, PlayerSettingsCard2, PlayerSettingsCard3]
+            ? [PlayerSettingsCard1, PlayerSettingsCard2, PlayerSettingsCard3, PlayerSettingsCard4]
             : [LibSettingsCard1, LibSettingsCard2, LibSettingsCard3];
 
         TimeSpan cardDuration = TimeSpan.FromMilliseconds(CardEntranceDurationMs);

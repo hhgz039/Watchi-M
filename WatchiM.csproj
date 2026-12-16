@@ -9,6 +9,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Watchi M</AssemblyName>
     <RootNamespace>WatchiM</RootNamespace>
+    <StartupObject>WatchiM.Program</StartupObject>
     <ApplicationIcon>Assets\watchi_m.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- WPF entry point does not invoke WinForms SetHighDpiMode, so DPI awareness is declared in app.manifest -->
@@ -30,6 +31,7 @@
     <PackageReference Include="NAudio.WinMM" Version="3.3.0" />
     <PackageReference Include="NAudio.Vorbis" Version="3.0.0" />
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,6 +44,11 @@
     <Content Include="Assets\miku.glb">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
   </ItemGroup>
 
   <ItemGroup>

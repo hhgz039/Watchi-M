@@ -42,6 +42,10 @@ public sealed class AppSettings
     public VinylDisplayMode VinylDisplayMode { get; set; } = VinylDisplayMode.Classic;
     public PlayerModelKind PlayerModelKind { get; set; } = PlayerModelKind.DaFeiYu;
     public bool IsShaderAccelerationEnabled { get; set; } = true;
+    public bool AutoCheckUpdates { get; set; } = true;
+    public bool AutoDownloadUpdates { get; set; } = true;
+    public DateTimeOffset? LastUpdateCheckUtc { get; set; }
+    public DateTimeOffset? LastUpdateFailureUtc { get; set; }
     public double LibraryWidth { get; set; } = 900;
     public double LibraryHeight { get; set; } = 580;
     public double LibraryFontSize { get; set; } = 13.0;
