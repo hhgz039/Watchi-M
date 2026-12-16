@@ -26,6 +26,12 @@ if errorlevel 1 (
     exit /b 1
 )
 
+tasklist /FI "IMAGENAME eq Watchi M.exe" 2>nul | find /I "Watchi M.exe" >nul
+if not errorlevel 1 (
+    echo [ERROR] Watchi M.exe is currently running. Please exit Watchi M completely before building.
+    exit /b 1
+)
+
 echo Cleaning previous build artifacts...
 if exist "%~dp0build" (
     rmdir /s /q "%~dp0build"

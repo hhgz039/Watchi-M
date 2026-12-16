@@ -13,7 +13,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- WPF entry point does not invoke WinForms SetHighDpiMode, so DPI awareness is declared in app.manifest -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>Watchi M</Product>
     <Description>Watchi M - Minimalist Floating Desktop Vinyl Music Player</Description>
     <PublishSingleFile>false</PublishSingleFile>
