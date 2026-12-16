@@ -45,10 +45,10 @@ internal sealed class TrackSlot : IDisposable
     {
         public WaveFormat WaveFormat { get; } = sourceWaveFormat;
 
-        public int Read(float[] buffer, int offset, int count)
+        public int Read(Span<float> buffer)
         {
             DecodedAudioStream active = Volatile.Read(ref owner._decoded);
-            return active.SampleProvider.Read(buffer, offset, count);
+            return active.SampleProvider.Read(buffer);
         }
     }
 
@@ -68,9 +68,9 @@ internal sealed class TrackSlot : IDisposable
             _scratch = new float[4096 * _sourceChannels];
         }
 
-        public int Read(float[] buffer, int offset, int count)
+        public int Read(Span<float> buffer)
         {
-            int framesRequested = count / 2;
+            int framesRequested = buffer.Length / 2;
             if (framesRequested <= 0)
                 return 0;
 
@@ -80,7 +80,7 @@ internal sealed class TrackSlot : IDisposable
             while (totalFramesRead < framesRequested)
             {
                 int batchFrames = Math.Min(framesRequested - totalFramesRead, maxScratchFrames);
-                int samplesRead = _source.Read(_scratch, 0, batchFrames * _sourceChannels);
+                int samplesRead = _source.Read(_scratch.AsSpan(0, batchFrames * _sourceChannels));
                 int framesRead = samplesRead / _sourceChannels;
                 if (framesRead <= 0)
                     break;
@@ -88,7 +88,7 @@ internal sealed class TrackSlot : IDisposable
                 for (int f = 0; f < framesRead; f++)
                 {
                     int srcBase = f * _sourceChannels;
-                    int dstBase = offset + (totalFramesRead + f) * 2;
+                    int dstBase = (totalFramesRead + f) * 2;
                     // Balanced stereo fold-down from surround channels without heap allocation.
                     float left = _scratch[srcBase];
                     float right = _scratch[srcBase + 1];
@@ -253,9 +253,9 @@ internal sealed class TrackSlot : IDisposable
         }
     }
 
-    public int Read(float[] buffer, int offset, int count)
+    public int Read(Span<float> buffer)
     {
-        if (_disposed || count <= 0)
+        if (_disposed || buffer.IsEmpty)
             return 0;
 
         DecodedAudioStream? swapped = Interlocked.Exchange(ref _pendingSwapStream, null);
@@ -315,10 +315,10 @@ internal sealed class TrackSlot : IDisposable
         try
         {
             ISampleProvider chain = Volatile.Read(ref _outputProvider);
-            read = chain.Read(buffer, offset, count);
+            read = chain.Read(buffer);
             if (read == 0 && repositioned && !_disposed && !promoted)
             {
-                read = chain.Read(buffer, offset, count);
+                read = chain.Read(buffer);
             }
         }
         catch (ObjectDisposedException)
@@ -418,10 +418,10 @@ internal sealed class CrossfadeGainSampleProvider : ISampleProvider
         _sourceEnded = true;
     }
 
-    public int Read(float[] buffer, int offset, int count)
+    public int Read(Span<float> buffer)
     {
         TrackSlot? slot = _slot;
-        if (slot == null || count <= 0)
+        if (slot == null || buffer.IsEmpty)
         {
             _sourceEnded = true;
             return 0;
@@ -433,7 +433,7 @@ internal sealed class CrossfadeGainSampleProvider : ISampleProvider
             return 0;
         }
 
-        int samplesToRead = count;
+        int samplesToRead = buffer.Length;
         if (_isFadeOut)
         {
             long remainingFadeSamples = (_totalFadeFrames - _framesProcessed) * _channels;
@@ -448,7 +448,7 @@ internal sealed class CrossfadeGainSampleProvider : ISampleProvider
             }
         }
 
-        int samplesRead = slot.Read(buffer, offset, samplesToRead);
+        int samplesRead = slot.Read(buffer[..samplesToRead]);
         if (samplesRead <= 0)
         {
             _sourceEnded = true;
@@ -475,7 +475,7 @@ internal sealed class CrossfadeGainSampleProvider : ISampleProvider
                     gain = _isFadeOut ? (float)Math.Cos(angle) : (float)Math.Sin(angle);
                 }
 
-                int baseIdx = offset + f * _channels;
+                int baseIdx = f * _channels;
                 for (int c = 0; c < _channels; c++)
                 {
                     buffer[baseIdx + c] *= gain;
@@ -484,7 +484,7 @@ internal sealed class CrossfadeGainSampleProvider : ISampleProvider
         }
         else if (_isFadeOut)
         {
-            Array.Clear(buffer, offset, samplesRead);
+            buffer[..samplesRead].Clear();
         }
 
         _framesProcessed += frames;
@@ -613,9 +613,9 @@ internal sealed class DualSlotSampleProvider : ISampleProvider, IDisposable
         }
     }
 
-    public int Read(float[] buffer, int offset, int count)
+    public int Read(Span<float> buffer)
     {
-        if (_disposed || count <= 0)
+        if (_disposed || buffer.IsEmpty)
             return 0;
 
         Interlocked.Increment(ref _activeReads);
@@ -631,7 +631,7 @@ internal sealed class DualSlotSampleProvider : ISampleProvider, IDisposable
 
             if (_isCrossfading)
             {
-                int mixed = _mixer.Read(buffer, offset, count);
+                int mixed = _mixer.Read(buffer);
                 if (_fadeOutGainInput.SourceEnded && _fadeInGainInput.IsFadeCompleted)
                 {
                     EndCrossfadeOnAudioThread();
@@ -647,7 +647,7 @@ internal sealed class DualSlotSampleProvider : ISampleProvider, IDisposable
             if (currentActive != null && currentPrepared != null &&
                 TryStartCrossfadeOnAudioThread(currentActive))
             {
-                int mixed = _mixer.Read(buffer, offset, count);
+                int mixed = _mixer.Read(buffer);
                 if (_fadeOutGainInput.SourceEnded && _fadeInGainInput.IsFadeCompleted)
                 {
                     EndCrossfadeOnAudioThread();
@@ -656,15 +656,15 @@ internal sealed class DualSlotSampleProvider : ISampleProvider, IDisposable
             }
 
             int totalWritten = 0;
-            while (totalWritten < count && !_disposed)
+            while (totalWritten < buffer.Length && !_disposed)
             {
                 TrackSlot? active = Volatile.Read(ref _activeSlot);
                 if (active == null)
                     break;
 
-                int read = active.Read(buffer, offset + totalWritten, count - totalWritten);
+                int read = active.Read(buffer[totalWritten..]);
                 totalWritten += read;
-                if (totalWritten >= count)
+                if (totalWritten >= buffer.Length)
                     break;
 
                 // Current active slot drained to EOF (gapless or too short for crossfade). Promote standby slot cleanly.

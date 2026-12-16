@@ -47,21 +47,21 @@ public sealed class SoftLimiterSampleProvider : ISampleProvider
         _isEnabled = isEnabled;
     }
 
-    public int Read(float[] buffer, int offset, int count)
+    public int Read(Span<float> buffer)
     {
-        int samplesRead = _source.Read(buffer, offset, count);
+        int samplesRead = _source.Read(buffer);
         if (samplesRead == 0)
         {
             if (_queuedLookaheadFrames <= 0)
                 return 0;
 
-            int maxDrainFrames = Math.Min(_queuedLookaheadFrames, count / _channels);
+            int maxDrainFrames = Math.Min(_queuedLookaheadFrames, buffer.Length / _channels);
             int drainedSamples = maxDrainFrames * _channels;
             for (int f = 0; f < maxDrainFrames; f++)
             {
                 int readFrame = (_delayWriteFrame - _queuedLookaheadFrames + _lookaheadFrames) % _lookaheadFrames;
                 int bufBase = readFrame * _channels;
-                int outBase = offset + f * _channels;
+                int outBase = f * _channels;
                 float gain = StepGainForCurrentLookaheadWindow();
                 for (int c = 0; c < _channels; c++)
                 {
@@ -77,7 +77,7 @@ public sealed class SoftLimiterSampleProvider : ISampleProvider
         int frames = samplesRead / _channels;
         for (int f = 0; f < frames; f++)
         {
-            int framePos = offset + f * _channels;
+            int framePos = f * _channels;
             int writeBase = _delayWriteFrame * _channels;
 
             for (int c = 0; c < _channels; c++)
@@ -118,7 +118,7 @@ public sealed class SoftLimiterSampleProvider : ISampleProvider
         int processed = frames * _channels;
         for (int i = processed; i < samplesRead; i++)
         {
-            buffer[offset + i] = Math.Clamp(buffer[offset + i] * _envelopeGain, -HardCeiling, HardCeiling);
+            buffer[i] = Math.Clamp(buffer[i] * _envelopeGain, -HardCeiling, HardCeiling);
         }
 
         return samplesRead;

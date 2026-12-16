@@ -127,10 +127,10 @@ public static class AudioDecoderFactory
 
             case ".mp3":
             {
-                Mp3FileReader? mp3 = null;
+                Mp3FileReaderBase? mp3 = null;
                 try
                 {
-                    mp3 = new Mp3FileReader(filePath);
+                    mp3 = new Mp3FileReaderBase(filePath, static wf => new AcmMp3FrameDecompressor(wf));
                     ISampleProvider provider = mp3.ToSampleProvider();
                     WaveStream reader = mp3;
                     mp3 = null;

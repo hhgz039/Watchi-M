@@ -102,9 +102,9 @@ public sealed class EqualizerSampleProvider : ISampleProvider
         }
     }
 
-    public int Read(float[] buffer, int offset, int count)
+    public int Read(Span<float> buffer)
     {
-        int samplesRead = _source.Read(buffer, offset, count);
+        int samplesRead = _source.Read(buffer);
         if (samplesRead == 0)
             return 0;
 
@@ -128,7 +128,7 @@ public sealed class EqualizerSampleProvider : ISampleProvider
             }
 
             float preampStep = (targetPreamp - _currentPreamp) / blockFrames;
-            int sampleBase = offset + frameIndex * _channels;
+            int sampleBase = frameIndex * _channels;
 
             for (int f = 0; f < blockFrames; f++)
             {
@@ -157,7 +157,7 @@ public sealed class EqualizerSampleProvider : ISampleProvider
         int processedSamples = totalFrames * _channels;
         for (int i = processedSamples; i < samplesRead; i++)
         {
-            buffer[offset + i] *= _currentPreamp;
+            buffer[i] *= _currentPreamp;
         }
 
         return samplesRead;

@@ -27,12 +27,12 @@
   - **隐藏模式**：一键隐藏桌面歌词（支持设置面板或唱片右键菜单切换），纯享黑胶唱片视觉。
 - **固定歌词视口防抖动**：锁定歌词区高度并对超出范围裁剪，避免长句自动换行时导致底部播放按钮上下晃动。
 - **同色背景字体优化**：开启后自动增强文字外轮廓阴影描边并提高非焦点行透明度对比（无黑底框遮挡），在浅色或相近色调桌面壁纸上依然清晰可读。
-- **WASAPI 硬件时钟同步 & 40Hz 刷新**：通过 `WasapiOut.GetPosition()` 对齐实际音频硬件输出时钟（告别解码前瞻导致的歌词抢跑），配合 25ms（40Hz）定时器与智能编码识别（UTF-8 / GB18030），保持歌词与人声严丝合缝。
+- **WASAPI 硬件时钟同步 & 40Hz 刷新**：通过 `WasapiPlayer.GetPosition()` 对齐实际音频硬件输出时钟（告别解码前瞻导致的歌词抢跑），配合 25ms（40Hz）定时器与智能编码识别（UTF-8 / GB18030），保持歌词与人声严丝合缝。
 
 ### 4. 高品质音频解码、10 段自定义均衡器与 DSP 管线（`AudioEngine`）
 - **支持格式**：`.mp3`、`.flac`、`.wav`、`.ogg`、`.opus`、`.m4a`、`.aac`、`.wma`、`.aiff`、`.aif`（单声道音频自动规范化为立体声进入混音链路，支持坏头格式自动回退）。
 - **实时 32-bit Float DSP 链路**：
-  `Decoder -> 32-bit Float -> 10-Band BiQuad EQ -> Soft Limiter (1.5ms Lookahead) -> Volume -> Output Adapter -> WasapiOut`
+  `DualSlotSampleProvider (32-bit Float) -> 10-Band BiQuad EQ -> Soft Limiter (1.5ms Lookahead) -> Volume -> Output Adapter -> WasapiPlayer`
 - **10 段参数均衡器与自定义预设**：支持 `31Hz` ~ `16kHz`（`-12dB ~ +12dB`），内置 **原声 / 重低音 / 人声 / 清澈 / 影院** 5 组预设；支持点击 **「+ 存为预设」** 将自定义曲线命名保存并持久化（右键自定义预设胶囊可删除），并配备前视防削波软限幅器（`SoftLimiterSampleProvider`）。
 - **WASAPI 共享 / 独占输出与设备热插拔恢复**：支持动态枚举并切换音频输出设备，一键在 **WASAPI 共享** 与 **WASAPI 独占** 模式间切换；监听设备拔出及系统默认输出设备变更并自动无缝切换续播。
 
@@ -53,7 +53,7 @@
 - **运行平台**：Windows 10 / 11（`net10.0-windows`，WPF + WinForms 托盘支持，PerMonitorV2 高分屏感知）
 - **核心依赖（`WatchiM.csproj`）**：
   - `CommunityToolkit.Mvvm` (`8.4.2`) — MVVM 架构、属性通知与命令绑定
-  - `NAudio` (`2.2.1`) & `NAudio.Vorbis` (`1.5.0`) — 音频解码、BiQuad 均衡器、WASAPI 共享/独占输出
+  - `NAudio.Core` / `NAudio.Wasapi` / `NAudio.WinMM` (`3.3.0`) & `NAudio.Vorbis` (`3.0.0`) — 音频解码、BiQuad 均衡器、WASAPI 共享/独占输出（`WasapiPlayer`）
   - `TagLibSharp` (`2.3.0`) — 音频标签、采样率/位深、内嵌专辑封面与内嵌歌词读取
   - `System.Text.Encoding.CodePages`（`.NET 10` 内置提供，无需显式包引用）— 本地 GB18030 / 多编码 `.lrc` 歌词兼容
 

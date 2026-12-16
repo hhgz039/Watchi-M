@@ -9,27 +9,10 @@ namespace WatchiM.Audio;
 
 /// <summary>
 /// Encapsulates the full audio decoding, dual-slot seamless playback, DSP chain, and WASAPI Shared/Exclusive output engine.
-/// Pipeline: DualSlotSampleProvider (Active + Prepared Slot, 32-bit Float) -> 10-Band BiQuad EQ -> Soft Limiter -> Volume -> Output Adapter -> WasapiOut
+/// Pipeline: DualSlotSampleProvider (Active + Prepared Slot, 32-bit Float) -> 10-Band BiQuad EQ -> Soft Limiter -> Volume -> Output Adapter -> WasapiPlayer
 /// </summary>
 public sealed class AudioEngine : IDisposable
 {
-
-    private sealed class AudioDeviceNotificationClient(AudioEngine owner) : NAudio.CoreAudioApi.Interfaces.IMMNotificationClient
-    {
-        public void OnDeviceStateChanged(string deviceId, DeviceState newState)
-            => owner.OnEndpointStateChanged(deviceId, newState);
-
-        public void OnDeviceAdded(string pwstrDeviceId) { }
-
-        public void OnDeviceRemoved(string deviceId)
-            => owner.OnEndpointStateChanged(deviceId, DeviceState.NotPresent);
-
-        public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
-            => owner.OnDefaultEndpointChanged(flow, role, defaultDeviceId);
-
-        public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) { }
-    }
-
     private readonly object _syncLock = new();
     private readonly object _seekQueueLock = new();
     private readonly double[] _eqGains = new double[10];
@@ -38,7 +21,7 @@ public sealed class AudioEngine : IDisposable
     private EqualizerSampleProvider? _equalizer;
     private SoftLimiterSampleProvider? _softLimiter;
     private VolumeSampleProvider? _volumeProvider;
-    private WasapiOut? _wasapiOut;
+    private WasapiPlayer? _wasapiOut;
     private TimeSpan _cachedTotalTime;
     private int _cachedSourceSampleRate;
     private int _cachedSourceBitsPerSample;
@@ -74,15 +57,17 @@ public sealed class AudioEngine : IDisposable
     private int _deviceRecoveryQueued;
     private long _lastAutoRecoveryStamp;
     private MMDeviceEnumerator? _notificationEnumerator;
-    private AudioDeviceNotificationClient? _notificationClient;
+    private MMDeviceNotificationClient? _notificationClient;
 
     public AudioEngine()
     {
         try
         {
             _notificationEnumerator = new MMDeviceEnumerator();
-            _notificationClient = new AudioDeviceNotificationClient(this);
-            _notificationEnumerator.RegisterEndpointNotificationCallback(_notificationClient);
+            _notificationClient = _notificationEnumerator.CreateNotificationClient(useSynchronizationContext: false);
+            _notificationClient.DeviceStateChanged += OnNotificationDeviceStateChanged;
+            _notificationClient.DeviceRemoved += OnNotificationDeviceRemoved;
+            _notificationClient.DefaultDeviceChanged += OnNotificationDefaultDeviceChanged;
         }
         catch (Exception ex)
         {
@@ -90,6 +75,15 @@ public sealed class AudioEngine : IDisposable
             System.Diagnostics.Trace.WriteLine($"[AudioEngine] Endpoint notification registration failed: {ex.Message}");
         }
     }
+
+    private void OnNotificationDeviceStateChanged(object? sender, DeviceStateChangedEventArgs e)
+        => OnEndpointStateChanged(e.DeviceId, e.NewState);
+
+    private void OnNotificationDeviceRemoved(object? sender, DeviceNotificationEventArgs e)
+        => OnEndpointStateChanged(e.DeviceId, DeviceState.NotPresent);
+
+    private void OnNotificationDefaultDeviceChanged(object? sender, DefaultDeviceChangedEventArgs e)
+        => OnDefaultEndpointChanged(e.Flow, e.Role, e.DeviceId ?? string.Empty);
 
     /// <summary>
     /// Raised ONLY when playback stops at the end of the active stream with no prepared next slot
@@ -142,7 +136,7 @@ public sealed class AudioEngine : IDisposable
             {
                 DualSlotSampleProvider? dualSlot = _dualSlotProvider;
                 TrackSlot? active = dualSlot?.ActiveSlot;
-                WasapiOut? output = _wasapiOut;
+                WasapiPlayer? output = _wasapiOut;
                 if (active == null)
                     return TimeSpan.Zero;
 
@@ -846,10 +840,10 @@ public sealed class AudioEngine : IDisposable
                 // has been pulled yet. Pull a tiny prime slice, seek, then flush the initial packet.
                 int ch = Math.Max(1, stream.SampleProvider.WaveFormat.Channels);
                 float[] prime = new float[ch * 64];
-                _ = stream.SampleProvider.Read(prime, 0, prime.Length);
+                _ = stream.SampleProvider.Read(prime);
                 stream.Reader.CurrentTime = target;
                 float[] flush = new float[ch * 4608];
-                _ = stream.SampleProvider.Read(flush, 0, flush.Length);
+                _ = stream.SampleProvider.Read(flush);
                 TimeSpan actual = stream.Reader.CurrentTime;
                 return actual >= TimeSpan.Zero ? actual : target;
             }
@@ -937,7 +931,7 @@ public sealed class AudioEngine : IDisposable
                 return;
             }
 
-            (WasapiOut output, bool exclusiveActive, int actualRate, int actualBits) =
+            (WasapiPlayer output, bool exclusiveActive, int actualRate, int actualBits) =
                 CreateAndInitWasapiOut(device, volume, _cachedSourceSampleRate);
 
             _wasapiOut = output;
@@ -989,7 +983,7 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
-    private (WasapiOut Output, bool ExclusiveActive, int ActualRate, int ActualBits) CreateAndInitWasapiOut(
+    private (WasapiPlayer Output, bool ExclusiveActive, int ActualRate, int ActualBits) CreateAndInitWasapiOut(
         MMDevice device,
         ISampleProvider floatChain,
         int preferredRate)
@@ -1009,12 +1003,17 @@ public sealed class AudioEngine : IDisposable
                 "WASAPI 独占模式初始化失败（设备可能正被其他应用占用或不支持该格式），已自动回退到 WASAPI 共享模式。");
         }
 
-        // Shared mode: timer-driven scheduling (useEventSync: false) avoids missed OS event wakeups across Pause/Seek/Stop transitions.
-        var sharedOut = new WasapiOut(device, AudioClientShareMode.Shared, useEventSync: false, latency: 60);
+        // Shared mode: polling-driven scheduling matches prior useEventSync: false behavior to avoid missed OS event wakeups across Pause/Seek/Stop transitions.
+        var sharedOut = new WasapiPlayerBuilder()
+            .WithDevice(device)
+            .WithSharedMode()
+            .WithPollingSync()
+            .WithLatency(60)
+            .Build();
         try
         {
             sharedOut.Init(floatChain);
-            using AudioClient audioClient = device.AudioClient;
+            using AudioClient audioClient = device.CreateAudioClient();
             int mixRate = audioClient.MixFormat.SampleRate;
             int mixBits = audioClient.MixFormat.BitsPerSample;
             return (sharedOut, false, mixRate, mixBits);
@@ -1026,13 +1025,13 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
-    private static (WasapiOut Output, bool ExclusiveActive, int ActualRate, int ActualBits)? TryInitExclusive(
+    private static (WasapiPlayer Output, bool ExclusiveActive, int ActualRate, int ActualBits)? TryInitExclusive(
         MMDevice device,
         ISampleProvider floatChain,
         int preferredRate)
     {
         int sourceRate = floatChain.WaveFormat.SampleRate;
-        using AudioClient audioClient = device.AudioClient;
+        using AudioClient audioClient = device.CreateAudioClient();
         int mixRate = audioClient.MixFormat.SampleRate;
 
         // Build candidate sample rates: prefer source rate first, then device mix rate.
@@ -1059,7 +1058,7 @@ public sealed class AudioEngine : IDisposable
             foreach (var buildAdapter in adapters)
             {
                 (IWaveProvider provider, int bits) = buildAdapter();
-                WasapiOut? exclusiveOut = null;
+                WasapiPlayer? exclusiveOut = null;
                 try
                 {
                     if (!audioClient.IsFormatSupported(AudioClientShareMode.Exclusive, provider.WaveFormat))
@@ -1067,7 +1066,12 @@ public sealed class AudioEngine : IDisposable
                         continue;
                     }
 
-                    exclusiveOut = new WasapiOut(device, AudioClientShareMode.Exclusive, useEventSync: true, latency: 50);
+                    exclusiveOut = new WasapiPlayerBuilder()
+                        .WithDevice(device)
+                        .WithExclusiveMode()
+                        .WithEventSync()
+                        .WithLatency(50)
+                        .Build();
                     exclusiveOut.Init(provider);
                     return (exclusiveOut, true, targetRate, bits);
                 }
@@ -1087,10 +1091,15 @@ public sealed class AudioEngine : IDisposable
         foreach (var buildAdapter in primaryAdapters)
         {
             (IWaveProvider provider, int bits) = buildAdapter();
-            WasapiOut? exclusiveOut = null;
+            WasapiPlayer? exclusiveOut = null;
             try
             {
-                exclusiveOut = new WasapiOut(device, AudioClientShareMode.Exclusive, useEventSync: true, latency: 50);
+                exclusiveOut = new WasapiPlayerBuilder()
+                    .WithDevice(device)
+                    .WithExclusiveMode()
+                    .WithEventSync()
+                    .WithLatency(50)
+                    .Build();
                 exclusiveOut.Init(provider);
                 return (exclusiveOut, true, sourceRate, bits);
             }
@@ -1451,9 +1460,12 @@ public sealed class AudioEngine : IDisposable
 
         try
         {
-            if (_notificationEnumerator != null && _notificationClient != null)
+            if (_notificationClient != null)
             {
-                _notificationEnumerator.UnregisterEndpointNotificationCallback(_notificationClient);
+                _notificationClient.DeviceStateChanged -= OnNotificationDeviceStateChanged;
+                _notificationClient.DeviceRemoved -= OnNotificationDeviceRemoved;
+                _notificationClient.DefaultDeviceChanged -= OnNotificationDefaultDeviceChanged;
+                _notificationClient.Dispose();
             }
         }
         catch { }
