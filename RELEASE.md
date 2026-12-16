@@ -104,7 +104,7 @@ dotnet vpk download github --repoUrl https://github.com/hhgz039/Watchi-M --outpu
    - ⚠️ **重要说明**：当 `packId` 为 `WatchiM` 时，Velopack 的 `Setup.exe` 默认安装根目录也是 `%LocalAppData%\WatchiM\`。
    - **升级时**：Velopack 只替换 `current\` 子目录，位于根目录的日志文件会保留。
    - **卸载时**：Velopack 会删除整个 `%LocalAppData%\WatchiM\` 目录，包括其中的 `crash.log` 与 `update.log`。
-   - 如需卸载后仍保留诊断日志，后续可另行确认是否将日志目录迁至 `%LocalAppData%\Watchi M\logs\`。
+   - **已确认决策**：维持 `%LocalAppData%\WatchiM\` 现状——升级时保留日志，卸载时随安装根目录一并清理、不留诊断残留。
 3. **Velopack 更新器自身日志**：`%LocalAppData%\velopack\velopack_WatchiM.log`（不写入程序目录）。
 
 ---
