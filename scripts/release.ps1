@@ -3,10 +3,9 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Version,
 
-    # Kept explicit until user confirms the formal default publish mode after reviewing Phase 2 size/delta comparison.
-    [Parameter(Mandatory = $true)]
-    [ValidateSet("framework-dependent", "self-contained")]
-    [string]$PublishMode,
+    # Confirmed formal default: self-contained (zero runtime dependency, avoids missing .NET Desktop Runtime dialogs).
+    [ValidateSet("self-contained", "framework-dependent")]
+    [string]$PublishMode = "self-contained",
 
     [string]$OutputDir = "Releases",
 

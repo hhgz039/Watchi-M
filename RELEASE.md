@@ -2,7 +2,7 @@
 
 本文档记录 Watchi M（`net8.0-windows` 基线 + `Velopack 1.2.161`）的打包参数、产物清单、验证步骤、数据保留策略与面向用户的迁移公告草稿。
 
-> **当前状态**：正式默认发布模式（`framework-dependent` vs `self-contained`）**待用户确认**后再固化到发版流程中。本阶段产物仅在本地隔离目录实测，未上传至 GitHub Releases。
+> **已确认决策**：正式默认发布模式为 **`self-contained`（自包含，内置 .NET 8 Desktop Runtime）**；日志目录维持 **`%LocalAppData%\WatchiM\`**（升级保留，卸载时随安装根目录清理）。本阶段产物仅在本地隔离目录实测，未上传至 GitHub Releases。
 
 ---
 
@@ -36,11 +36,11 @@
 # 1. 如需生成 delta，请先在 Releases\ 中保留上一版 *-full.nupkg，或用 Velopack 拉取基线：
 dotnet vpk download github --repoUrl https://github.com/hhgz039/Watchi-M --outputDir Releases
 
-# 2. 框架依赖模式（需传入 --framework net8.0-x64-desktop，vpk 会归一化为 net8-x64-desktop）：
-.\scripts\release.ps1 -Version 1.3.0 -PublishMode framework-dependent -OutputDir Releases
+# 2. 正式默认发布（self-contained，内置 .NET 8 Desktop Runtime，无需系统预装）：
+.\scripts\release.ps1 -Version 1.3.0
 
-# 3. 自包含模式（内置 .NET 8 Desktop Runtime，不传 --framework）：
-.\scripts\release.ps1 -Version 1.3.0 -PublishMode self-contained -OutputDir Releases
+# 3. 如需临时改为框架依赖模式（需独立输出目录，vpk 会传入 --framework net8.0-x64-desktop 并归一化为 net8-x64-desktop）：
+.\scripts\release.ps1 -Version 1.3.0 -PublishMode framework-dependent -OutputDir Releases-fd
 ```
 
 > **注意**：请勿把 `framework-dependent` 和 `self-contained` 产物放进同一个 `OutputDir`，以免混用 feed 与 delta 基线。
@@ -132,7 +132,7 @@ dotnet vpk download github --repoUrl https://github.com/hhgz039/Watchi-M --outpu
 ### 下载说明
 - **普通用户推荐**：下载 **`WatchiM-win-Setup.exe`** 安装（支持自动更新、桌面与开始菜单快捷方式）。
 - **便携用户**：下载 **`WatchiM-win-Portable.zip`** 解压即用（可写目录下支持 Velopack 便携版更新）。
-- *(待定：此处补充最终选定的框架依赖说明或零运行时自包含说明)*
+- **免装运行环境**：本版本采用自包含发布（已内置 .NET 8 Desktop Runtime），安装版与便携版均无需系统额外安装 .NET 运行时。
 
 ### 旧版 ZIP 用户迁移步骤（一次性）
 `v1.2` 及更早的普通 ZIP 压缩包无法自动升级。请执行一次以下操作：
@@ -178,7 +178,7 @@ dotnet vpk download github --repoUrl https://github.com/hhgz039/Watchi-M --outpu
 
 ### 待真机 / 干净环境验证
 - [ ] 干净 Windows 环境运行 `WatchiM-win-Setup.exe`：验证安装路径、桌面与开始菜单快捷方式、控制面板卸载入口、卸载后快捷方式与程序文件清理结果，以及 `%AppData%\Watchi M` 完整保留。
-- [ ] 若最终选择 `framework-dependent`：在**无 .NET 8 Desktop Runtime** 的干净 Windows 虚拟机中实测 `Setup.exe` 自动引导安装 Runtime。
+- [ ] 在**无 .NET 8 Desktop Runtime** 的干净 Windows 虚拟机中实测 `self-contained` 安装版与便携版直接启动运行（无需弹出运行时安装提示）。
 - [ ] 实测 GUI 模式下播放音频时检查/下载更新不爆音不中断，并依次验证「立即重启更新」「退出时更新（通过托盘退出再重开）」「稍后（重开不静默安装）」。
 - [ ] 实测真实断网、GitHub 不可用 / 限流场景下无阻塞无弹窗，且 `%LocalAppData%\WatchiM\update.log` 正常记录。
 - [ ] 实测旧版普通 ZIP（`v1.2`）解压至独立目录时的提示文案与 GitHub 链接跳转。
