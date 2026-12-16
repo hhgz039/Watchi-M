@@ -1914,6 +1914,121 @@
                                                        Margin="0,8,0,0" />
                                         </StackPanel>
                                     </Border>
+
+                                    <!-- Card 4: Software Updates (Velopack) -->
+                                    <Border x:Name="PlayerSettingsCard4"
+                                            Margin="0,12,0,0"
+                                            CornerRadius="20"
+                                            Background="{DynamicResource GlassCardBrush}"
+                                            BorderBrush="{DynamicResource GlassBorderBrush}"
+                                            BorderThickness="1"
+                                            Padding="16,14">
+                                        <Border.RenderTransform>
+                                            <TranslateTransform Y="0" />
+                                        </Border.RenderTransform>
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                                                <TextBlock Text="软件更新" FontSize="{DynamicResource LibTitleFontSize}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                                <Border Margin="8,0,0,0" Padding="8,2" CornerRadius="10" Background="{DynamicResource GlassPillBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding SettingsPanel.Updates.CurrentVersionText}" FontSize="{DynamicResource LibMetaFontSize}" Foreground="{DynamicResource TextBodyBrush}" />
+                                                </Border>
+                                                <Border Margin="6,0,0,0" Padding="8,2" CornerRadius="10" Background="{DynamicResource GlassPillBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding SettingsPanel.Updates.InstallKindLabel}" FontSize="{DynamicResource LibMetaFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Border>
+                                            </StackPanel>
+
+                                            <WrapPanel Margin="0,0,0,8">
+                                                <CheckBox Margin="0,0,22,6"
+                                                          IsChecked="{Binding SettingsPanel.Updates.AutoCheckUpdates, Mode=TwoWay}"
+                                                          IsEnabled="{Binding SettingsPanel.Updates.AreAutoTogglesEnabled}"
+                                                          Style="{StaticResource GlowSwitchStyle}">
+                                                    <TextBlock Text="自动检查更新" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" />
+                                                </CheckBox>
+                                                <CheckBox Margin="0,0,0,6"
+                                                          IsChecked="{Binding SettingsPanel.Updates.AutoDownloadUpdates, Mode=TwoWay}"
+                                                          IsEnabled="{Binding SettingsPanel.Updates.AreAutoTogglesEnabled}"
+                                                          Style="{StaticResource GlowSwitchStyle}">
+                                                    <TextBlock Text="自动下载更新" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" />
+                                                </CheckBox>
+                                            </WrapPanel>
+
+                                            <TextBlock Text="{Binding SettingsPanel.Updates.StatusMessage}"
+                                                       FontSize="{DynamicResource LibBodyFontSize}"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,0,0,10" />
+
+                                            <Grid Margin="0,0,0,10" Visibility="{Binding SettingsPanel.Updates.IsDownloading, Converter={StaticResource BoolToVis}}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <ProgressBar Grid.Column="0" Height="6" Minimum="0" Maximum="100" Value="{Binding SettingsPanel.Updates.DownloadProgress, Mode=OneWay}" VerticalAlignment="Center" BorderThickness="0">
+                                                    <ProgressBar.Template>
+                                                        <ControlTemplate TargetType="ProgressBar">
+                                                            <Grid x:Name="PART_Track" Height="{TemplateBinding Height}">
+                                                                <Border CornerRadius="3" Background="{DynamicResource SliderTrackBrush}" />
+                                                                <Border x:Name="PART_Indicator" CornerRadius="3" Background="{DynamicResource PrimaryBrush}" HorizontalAlignment="Left" />
+                                                            </Grid>
+                                                        </ControlTemplate>
+                                                    </ProgressBar.Template>
+                                                </ProgressBar>
+                                                <TextBlock Grid.Column="1" Text="{Binding SettingsPanel.Updates.DownloadProgress, StringFormat={}{0}%}" FontSize="{DynamicResource LibMetaFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="10,0,0,0" MinWidth="34" TextAlignment="Right" VerticalAlignment="Center" />
+                                            </Grid>
+
+                                            <WrapPanel>
+                                                <Button Content="检查更新" Height="28" Padding="12,0" Margin="0,0,8,6"
+                                                        IsEnabled="{Binding SettingsPanel.Updates.CanCheckUpdates}"
+                                                        Command="{Binding SettingsPanel.Updates.CheckForUpdatesCommand}">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource PanelPillButtonStyle}">
+                                                            <Style.Triggers>
+                                                                <Trigger Property="IsEnabled" Value="False">
+                                                                    <Setter Property="Opacity" Value="0.45" />
+                                                                </Trigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+
+                                                <Button Content="下载更新" Height="28" Padding="12,0" Margin="0,0,8,6"
+                                                        Style="{StaticResource PrimaryActionButtonStyle}"
+                                                        Visibility="{Binding SettingsPanel.Updates.CanDownload, Converter={StaticResource BoolToVis}}"
+                                                        Command="{Binding SettingsPanel.Updates.DownloadUpdateCommand}" />
+
+                                                <Button Content="取消下载" Height="28" Padding="12,0" Margin="0,0,8,6"
+                                                        Style="{StaticResource PanelPillButtonStyle}"
+                                                        Visibility="{Binding SettingsPanel.Updates.CanCancelDownload, Converter={StaticResource BoolToVis}}"
+                                                        Command="{Binding SettingsPanel.Updates.CancelDownloadCommand}" />
+
+                                                <Button Content="立即重启更新" Height="28" Padding="12,0" Margin="0,0,8,6"
+                                                        Style="{StaticResource PrimaryActionButtonStyle}"
+                                                        Visibility="{Binding SettingsPanel.Updates.CanApplyNow, Converter={StaticResource BoolToVis}}"
+                                                        Command="{Binding SettingsPanel.Updates.ApplyNowCommand}" />
+
+                                                <Button Content="退出时更新" Height="28" Padding="12,0" Margin="0,0,8,6"
+                                                        Style="{StaticResource PanelPillButtonStyle}"
+                                                        Visibility="{Binding SettingsPanel.Updates.CanScheduleExitUpdate, Converter={StaticResource BoolToVis}}"
+                                                        Command="{Binding SettingsPanel.Updates.ScheduleExitUpdateCommand}" />
+
+                                                <Button Content="稍后" Height="28" Padding="12,0" Margin="0,0,8,6"
+                                                        Style="{StaticResource PanelPillButtonStyle}"
+                                                        Visibility="{Binding SettingsPanel.Updates.CanDeferUpdate, Converter={StaticResource BoolToVis}}"
+                                                        Command="{Binding SettingsPanel.Updates.DeferUpdateCommand}" />
+
+                                                <Button Content="打开下载页" Height="28" Padding="12,0" Margin="0,0,8,6"
+                                                        Style="{StaticResource PanelPillButtonStyle}"
+                                                        Visibility="{Binding SettingsPanel.Updates.ShowReleasesPageButton, Converter={StaticResource BoolToVis}}"
+                                                        Command="{Binding SettingsPanel.Updates.OpenReleasesPageCommand}" />
+                                            </WrapPanel>
+
+                                            <TextBlock Text="更新来源为 GitHub Releases；播放期间不会自动重启或打断音频，设置与歌单保存在 %AppData%\Watchi M。"
+                                                       FontSize="{DynamicResource LibMetaFontSize}"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </ScrollViewer>
                         </Grid>

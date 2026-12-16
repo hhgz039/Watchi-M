@@ -24,6 +24,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<TrackItem> Tracks => _playlistService.Tracks;
     public MainViewModel Player => _mainViewModel;
+    public UpdateSettingsViewModel Updates { get; }
     public ObservableCollection<AudioDeviceInfo> OutputDevices { get; } = [];
     public ObservableCollection<EqualizerBand> EqualizerBands { get; } = [];
     public ObservableCollection<EqualizerPreset> Presets { get; } = new(EqualizerPreset.CreateDefaults());
@@ -81,12 +82,14 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         AudioEngine audioEngine,
         PlaylistService playlistService,
         MainViewModel mainViewModel,
-        FileDialogService fileDialogService)
+        FileDialogService fileDialogService,
+        UpdateService updateService)
     {
         _audioEngine = audioEngine;
         _playlistService = playlistService;
         _mainViewModel = mainViewModel;
         _fileDialogService = fileDialogService;
+        Updates = new UpdateSettingsViewModel(updateService);
 
         for (int i = 0; i < 10; i++)
         {
@@ -739,6 +742,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
             return;
 
         _disposed = true;
+        Updates.Dispose();
         _playlistService.Tracks.CollectionChanged -= OnTracksCollectionChanged;
         _audioEngine.PipelineStatusChanged -= OnPipelineStatusChanged;
         _mainViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;

@@ -27,6 +27,7 @@ public partial class App : Application
     private SettingsService? _settingsService;
     private MusicLibraryService? _musicLibraryService;
     private TrayIconService? _trayIconService;
+    private UpdateService? _updateService;
     private MainViewModel? _mainViewModel;
     private PanelViewModel? _panelViewModel;
     private LibraryViewModel? _libraryViewModel;
@@ -86,6 +87,9 @@ public partial class App : Application
         _settingsService = new SettingsService();
         AppSettings settings = _settingsService.Load();
 
+        _updateService = new UpdateService();
+        _updateService.InitializeFromSettings(settings);
+
         // Configure shader/GPU acceleration mode BEFORE constructing any WPF Window so ProcessRenderMode takes immediate effect.
         ShaderAccelerationService.Instance.Configure(settings.IsShaderAccelerationEnabled);
 
@@ -118,7 +122,8 @@ public partial class App : Application
             _audioEngine,
             playlistService,
             _mainViewModel,
-            fileDialogService);
+            fileDialogService,
+            _updateService);
 
         _libraryViewModel = new LibraryViewModel(
             _musicLibraryService,
@@ -160,6 +165,9 @@ public partial class App : Application
         {
             _mainViewModel.ImportAndPlayPaths(e.Args, autoPlay: true);
         }
+
+        // Delayed non-blocking auto-check; skipped for dev/unmanaged ZIP or within 24h throttle window.
+        _updateService.ScheduleAutoCheck();
     }
 
     private static void TryForwardArgsToPrimaryInstance(string[] args)
@@ -267,8 +275,41 @@ public partial class App : Application
         });
         _trayIconService.ToggleTopmostRequested += (_, _) => Dispatcher.Invoke(() => _mainViewModel.ToggleTopmost());
         _trayIconService.MinimizeToTrayRequested += (_, _) => Dispatcher.Invoke(MinimizeToTray);
-        _trayIconService.ExitRequested += (_, _) => Dispatcher.Invoke(ShutdownGracefully);
+        _trayIconService.ExitRequested += (_, _) => Dispatcher.Invoke(() => ShutdownGracefully());
+
+        if (_updateService != null)
+        {
+            _updateService.PersistSettingsRequested += OnUpdatePersistSettingsRequested;
+            _updateService.ApplyNowAndRestartRequested += OnUpdateApplyNowAndRestartRequested;
+            _updateService.NotificationRequested += OnUpdateNotificationRequested;
+        }
     }
+
+    private void OnUpdatePersistSettingsRequested(object? sender, EventArgs e)
+    {
+        if (_disposedOrShuttingDown())
+            return;
+
+        Dispatcher.BeginInvoke(SaveSettingsSnapshot);
+    }
+
+    private void OnUpdateApplyNowAndRestartRequested(object? sender, EventArgs e)
+    {
+        if (_disposedOrShuttingDown())
+            return;
+
+        Dispatcher.Invoke(() => ShutdownGracefully(applyUpdateNowAndRestart: true));
+    }
+
+    private void OnUpdateNotificationRequested(object? sender, string message)
+    {
+        if (_disposedOrShuttingDown())
+            return;
+
+        Dispatcher.BeginInvoke(() => _mainViewModel?.ShowTransientNotification(message));
+    }
+
+    private bool _disposedOrShuttingDown() => _isShuttingDown || _hasDisposed;
 
     private void OnMainViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -409,7 +450,7 @@ public partial class App : Application
         _mainWindow?.Hide();
     }
 
-    private void ShutdownGracefully()
+    private void ShutdownGracefully(bool applyUpdateNowAndRestart = false)
     {
         if (_isShuttingDown)
         {
@@ -418,6 +459,32 @@ public partial class App : Application
         }
 
         _isShuttingDown = true;
+
+        if (applyUpdateNowAndRestart && _updateService?.HasPendingApplyAsset == true)
+        {
+            // Flush settings/library, release audio & single-instance mutex before launching immediate restart apply.
+            SaveSettingsAndDispose(disposeUpdateService: false);
+            _mainWindow?.AllowShutdownClose();
+            try { _panelWindow?.Close(); } catch { }
+            try { _mainWindow?.Close(); } catch { }
+
+            if (_updateService.ApplyUpdatesAndRestartNow())
+            {
+                return;
+            }
+
+            try { _updateService.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposeUpdateService", ex); }
+            _updateService = null;
+            try { Shutdown(); } catch { }
+            return;
+        }
+
+        // Launch Velopack's exit-watcher updater BEFORE cleanup/OnExit when "退出时更新" was selected.
+        if (_updateService?.ShouldApplyOnExit == true)
+        {
+            _updateService.TryStartWaitExitThenApplyOnExit(restart: false);
+        }
+
         SaveSettingsAndDispose();
         _mainWindow?.AllowShutdownClose();
         try { _panelWindow?.Close(); } catch { }
@@ -440,6 +507,7 @@ public partial class App : Application
                 _panelViewModel.PanelWindowTop,
                 _panelViewModel.ExportActivePresetName(),
                 _panelViewModel.CrossfadeSeconds);
+            _updateService?.ExportSettings(snapshot);
             _ = _settingsService.SaveAsync(snapshot).ContinueWith(
                 t =>
                 {
@@ -452,13 +520,20 @@ public partial class App : Application
         }
     }
 
-    private void SaveSettingsAndDispose()
+    private void SaveSettingsAndDispose(bool disposeUpdateService = true)
     {
         if (_hasDisposed)
             return;
 
         _hasDisposed = true;
         GCSettings.LatencyMode = GCLatencyMode.Interactive;
+
+        if (_updateService != null)
+        {
+            try { _updateService.PersistSettingsRequested -= OnUpdatePersistSettingsRequested; } catch { }
+            try { _updateService.ApplyNowAndRestartRequested -= OnUpdateApplyNowAndRestartRequested; } catch { }
+            try { _updateService.NotificationRequested -= OnUpdateNotificationRequested; } catch { }
+        }
 
         try { _pipeServerCts?.Cancel(); } catch { }
         try { _pipeServerCts?.Dispose(); } catch { }
@@ -481,6 +556,7 @@ public partial class App : Application
                     _panelViewModel.PanelWindowTop,
                     _panelViewModel.ExportActivePresetName(),
                     _panelViewModel.CrossfadeSeconds);
+                _updateService?.ExportSettings(snapshot);
                 _settingsService.Save(snapshot);
             }
         }
@@ -496,6 +572,12 @@ public partial class App : Application
         try { _audioEngine?.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposeAudioEngine", ex); }
         try { _trayIconService?.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposeTrayIconService", ex); }
         try { ShaderAccelerationService.Instance.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposeShaderAccelerationService", ex); }
+
+        if (disposeUpdateService && _updateService != null)
+        {
+            try { _updateService.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposeUpdateService", ex); }
+            _updateService = null;
+        }
 
         if (_singleInstanceMutex != null)
         {
