@@ -35,6 +35,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _deferLibraryScaleUpdates;
     private bool _hasPendingLibraryScaleUpdate;
     private CancellationTokenSource? _trackSwitchCts;
+    private CancellationTokenSource? _prepareNextCts;
+    private TrackItem? _preparedNextTrack;
+    private long _preparedNextToken;
+    private bool _prepareAttemptedForCurrentTrack;
+    private long _nextPrepareTokenSeed;
     private long _lastProgressTickStamp;
     private volatile bool _disposed;
 
@@ -373,7 +378,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         _audioEngine.PlaybackStateChanged += OnAudioPlaybackStateChanged;
         _audioEngine.TrackEnded += OnAudioTrackEnded;
+        _audioEngine.PreparedTrackActivated += OnAudioPreparedTrackActivated;
         _audioEngine.StatusMessageRaised += OnAudioStatusMessageRaised;
+        _playlistService.NextTrackInvalidated += OnPlaylistNextTrackInvalidated;
         ShaderAccelerationService.Instance.TelemetryUpdated += OnShaderTelemetryUpdated;
         ShaderAccelerationService.Instance.SchedulingChanged += OnShaderSchedulingChanged;
 
@@ -486,7 +493,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             settings.IsEqualizerEnabled,
             settings.EqualizerGains,
             settings.IsSoftLimiterEnabled,
-            settings.Volume);
+            settings.Volume,
+            settings.CrossfadeSeconds);
 
         RefreshEmptyLyrics();
         _ = RestoreSavedPlaylistSafeAsync(settings.PlaylistPaths ?? [], settings.CurrentTrackPath);
@@ -561,7 +569,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         double[] eqGains,
         List<CustomEqualizerPresetData> customEqPresets,
         double? panelLeft,
-        double? panelTop)
+        double? panelTop,
+        string? activeEqualizerPresetName = null,
+        double crossfadeSeconds = 0.0)
     {
         return new AppSettings
         {
@@ -585,7 +595,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             IsEqualizerEnabled = _audioEngine.IsEqualizerEnabled,
             EqualizerGains = eqGains,
             CustomEqualizerPresets = customEqPresets,
+            ActiveEqualizerPresetName = activeEqualizerPresetName,
             IsSoftLimiterEnabled = _audioEngine.IsSoftLimiterEnabled,
+            CrossfadeSeconds = crossfadeSeconds,
             IsPanelPinned = isPanelPinned,
             PlayerScale = PlayerScale,
             PlayerFontSize = PlayerFontSize,
@@ -956,6 +968,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
         DisposeCtsSafely(current);
     }
 
+    private CancellationToken ReplacePrepareNextCts()
+    {
+        var next = new CancellationTokenSource();
+        CancellationTokenSource? previous = Interlocked.Exchange(ref _prepareNextCts, next);
+        DisposeCtsSafely(previous);
+        return next.Token;
+    }
+
+    private void CancelAndDisposePrepareNextCts()
+    {
+        CancellationTokenSource? current = Interlocked.Exchange(ref _prepareNextCts, null);
+        DisposeCtsSafely(current);
+    }
+
+    private void InvalidateNextTrackPreparation()
+    {
+        CancelAndDisposePrepareNextCts();
+        _preparedNextTrack = null;
+        _preparedNextToken = 0;
+        _prepareAttemptedForCurrentTrack = false;
+        _audioEngine.InvalidatePreparedTrack();
+    }
+
     private static void DisposeCtsSafely(CancellationTokenSource? cts)
     {
         if (cts == null)
@@ -971,6 +1006,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
 
         CancellationToken ct = ReplaceTrackSwitchCts();
+        InvalidateNextTrackPreparation();
         Dispatcher uiDispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
 
         _playlistService.SetCurrentTrack(track);
@@ -1025,6 +1061,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 if (!ct.IsCancellationRequested && !_disposed)
                 {
                     ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: false);
+                    MaybeScheduleNextTrackPreparation();
                     PersistStateRequested?.Invoke(this, EventArgs.Empty);
                 }
             }).Task.Unwrap();
@@ -1097,6 +1134,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public void BeginScrub()
     {
         _isScrubbing = true;
+        InvalidateNextTrackPreparation();
         ShaderAccelerationService.Instance.NotifyUserInteraction(1000);
     }
 
@@ -1129,6 +1167,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         TrackItem track = CurrentTrack;
         _pendingSeekOps++;
+        InvalidateNextTrackPreparation();
         try
         {
             bool wasUnloaded = !_audioEngine.IsLoaded;
@@ -1180,6 +1219,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (_pendingSeekOps == 0 && !_isScrubbing && !_disposed && ReferenceEquals(CurrentTrack, track) && _audioEngine.IsLoaded)
             {
                 ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: true);
+                MaybeScheduleNextTrackPreparation();
             }
         }
     }
@@ -1373,6 +1413,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void OnTrackRemoved(TrackItem removed)
     {
+        InvalidateNextTrackPreparation();
         if (ReferenceEquals(CurrentTrack, removed))
         {
             _ = _audioEngine.StopAndUnloadAsync();
@@ -1388,6 +1429,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void OnPlaylistCleared()
     {
+        InvalidateNextTrackPreparation();
         _ = _audioEngine.StopAndUnloadAsync();
         CurrentTrack = null;
         CurrentCover = null;
@@ -1423,14 +1465,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnPlaybackModeChanged(PlaybackMode value)
     {
         OnPropertyChanged(nameof(LoopModeTooltip));
+        _playlistService.InvalidatePeekedNextTrack(notify: false);
+        InvalidateNextTrackPreparation();
+        MaybeScheduleNextTrackPreparation();
     }
 
-    private async Task PrepareTrackPresentationAsync(TrackItem track, CancellationToken cancellationToken)
+    private async Task PrepareTrackPresentationAsync(
+        TrackItem track,
+        CancellationToken cancellationToken,
+        bool resetPosition = true)
     {
         CurrentTrack = track;
         DurationTime = track.Duration;
         DurationSeconds = Math.Max(1.0, track.Duration.TotalSeconds);
-        SetDisplayedPosition(TimeSpan.Zero, 0, updateTime: true, updateSlider: true);
+        if (resetPosition)
+        {
+            SetDisplayedPosition(TimeSpan.Zero, 0, updateTime: true, updateSlider: true);
+        }
 
         // Reset stale lyrics from any previous track before background metadata/LRC loading runs.
         _lyrics = Array.Empty<LyricLine>();
@@ -1497,6 +1548,128 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
 
         ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: false);
+        MaybeScheduleNextTrackPreparation();
+    }
+
+    private const double GaplessPrepareLeadSeconds = 6.0;
+
+    private void OnPlaylistNextTrackInvalidated(object? sender, EventArgs e)
+    {
+        if (_disposed)
+            return;
+
+        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher != null && !dispatcher.CheckAccess())
+        {
+            _ = dispatcher.BeginInvoke(() =>
+            {
+                if (!_disposed)
+                {
+                    InvalidateNextTrackPreparation();
+                    MaybeScheduleNextTrackPreparation();
+                }
+            });
+            return;
+        }
+
+        InvalidateNextTrackPreparation();
+        MaybeScheduleNextTrackPreparation();
+    }
+
+    public void NotifyCrossfadeSettingChanged()
+    {
+        if (!_disposed)
+        {
+            MaybeScheduleNextTrackPreparation();
+        }
+    }
+
+    private void MaybeScheduleNextTrackPreparation()
+    {
+        if (_disposed || !_audioEngine.IsLoaded || !_audioEngine.IsPlaying || _isScrubbing || _pendingSeekOps > 0)
+            return;
+
+        TrackItem? active = CurrentTrack;
+        if (active == null || _prepareAttemptedForCurrentTrack || _preparedNextToken != 0)
+            return;
+
+        TimeSpan total = _audioEngine.TotalTime;
+        if (total <= TimeSpan.Zero)
+            return;
+
+        double prepareLeadSeconds = Math.Max(GaplessPrepareLeadSeconds, _audioEngine.CrossfadeSeconds + 4.0);
+        double remainingSec = (total - _audioEngine.CurrentTime).TotalSeconds;
+        if (remainingSec > prepareLeadSeconds)
+            return;
+
+        _prepareAttemptedForCurrentTrack = true;
+        TrackItem? next = _playlistService.PeekNextTrack(PlaybackMode, IsShuffleEnabled, isAutoAdvance: true);
+        if (next == null)
+            return;
+
+        long token = Interlocked.Increment(ref _nextPrepareTokenSeed);
+        _preparedNextTrack = next;
+        _preparedNextToken = token;
+        CancellationToken ct = ReplacePrepareNextCts();
+        _ = PrepareNextTrackSafeAsync(next, token, ct);
+    }
+
+    private async Task PrepareNextTrackSafeAsync(TrackItem next, long token, CancellationToken ct)
+    {
+        try
+        {
+            bool exists = await Task.Run(() => File.Exists(next.FilePath), ct).ConfigureAwait(false);
+            if (ct.IsCancellationRequested || _disposed || !exists)
+            {
+                if (!exists)
+                {
+                    ClearPreparedTrackOnUiIfTokenMatches(token);
+                }
+                return;
+            }
+
+            bool prepared = await _audioEngine.PrepareNextTrackAsync(
+                next.FilePath,
+                token,
+                next.SampleRate,
+                next.BitsPerSample,
+                ct).ConfigureAwait(false);
+
+            if (!prepared && !ct.IsCancellationRequested && !_disposed)
+            {
+                ClearPreparedTrackOnUiIfTokenMatches(token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"[MainViewModel] PrepareNextTrackSafeAsync failed: {ex.Message}");
+            ClearPreparedTrackOnUiIfTokenMatches(token);
+        }
+    }
+
+    private void ClearPreparedTrackOnUiIfTokenMatches(long token)
+    {
+        void ClearAction()
+        {
+            if (!_disposed && _preparedNextToken == token)
+            {
+                _preparedNextTrack = null;
+                _preparedNextToken = 0;
+            }
+        }
+
+        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher != null && !dispatcher.CheckAccess())
+        {
+            _ = dispatcher.BeginInvoke((Action)ClearAction);
+        }
+        else
+        {
+            ClearAction();
+        }
     }
 
     private void ApplyPositionAndLyricsFromEngine(bool forceNotifyLyrics = false)
@@ -1652,6 +1825,86 @@ public partial class MainViewModel : ObservableObject, IDisposable
         });
     }
 
+    private void OnAudioPreparedTrackActivated(object? sender, TrackTransitionEventArgs e)
+    {
+        if (_disposed)
+            return;
+
+        void HandleTransition()
+        {
+            _ = HandlePreparedTrackActivatedAsync(e);
+        }
+
+        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher != null && !dispatcher.CheckAccess())
+        {
+            _ = dispatcher.BeginInvoke((Action)HandleTransition);
+        }
+        else
+        {
+            HandleTransition();
+        }
+    }
+
+    private async Task HandlePreparedTrackActivatedAsync(TrackTransitionEventArgs e)
+    {
+        if (_disposed || e.PrepareToken != _preparedNextToken || _preparedNextTrack == null)
+            return;
+
+        TrackItem next = _preparedNextTrack;
+        bool isSameTrackLoop = ReferenceEquals(CurrentTrack, next);
+        _preparedNextTrack = null;
+        _preparedNextToken = 0;
+        _prepareAttemptedForCurrentTrack = false;
+
+        if (!_playlistService.Tracks.Contains(next))
+            return;
+
+        _playlistService.SetCurrentTrack(next);
+        CurrentTrack = next;
+
+        TimeSpan effectiveTotal = e.TotalTime > TimeSpan.Zero ? e.TotalTime : next.Duration;
+        DurationTime = effectiveTotal;
+        DurationSeconds = Math.Max(1.0, effectiveTotal.TotalSeconds);
+
+        TimeSpan actualPos = _audioEngine.IsLoaded ? _audioEngine.CurrentTime : TimeSpan.Zero;
+        double posSec = Math.Clamp(actualPos.TotalSeconds, 0, Math.Max(1.0, DurationSeconds));
+        SetDisplayedPosition(actualPos, posSec, updateTime: true, updateSlider: true);
+
+        if (isSameTrackLoop)
+        {
+            _activeLyricIndex = -1;
+            ActiveTimedLyricIndex = -1;
+            _lyricsInitializedForTrack = false;
+            UpdateLyricsForPosition(actualPos, forceNotify: true);
+            PersistStateRequested?.Invoke(this, EventArgs.Empty);
+            MaybeScheduleNextTrackPreparation();
+            return;
+        }
+
+        CancellationToken ct = ReplaceTrackSwitchCts();
+        try
+        {
+            await PrepareTrackPresentationAsync(next, ct, resetPosition: false);
+            if (!ct.IsCancellationRequested && !_disposed)
+            {
+                ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: false);
+                PersistStateRequested?.Invoke(this, EventArgs.Empty);
+                MaybeScheduleNextTrackPreparation();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                ShowNotification($"切歌状态更新失败：{ex.Message}");
+            }
+        }
+    }
+
     private void OnAudioTrackEnded(object? sender, EventArgs e)
     {
         if (_disposed)
@@ -1662,6 +1915,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (_disposed)
                 return;
 
+            InvalidateNextTrackPreparation();
             TrackItem? next = _playlistService.GetNextTrack(PlaybackMode, IsShuffleEnabled, isAutoAdvance: true);
             if (next != null)
             {
@@ -1702,11 +1956,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         CancelAndDisposeTrackSwitchCts();
+        CancelAndDisposePrepareNextCts();
         _progressTimer.Stop();
         _progressTimer.Tick -= OnProgressTick;
         _audioEngine.PlaybackStateChanged -= OnAudioPlaybackStateChanged;
         _audioEngine.TrackEnded -= OnAudioTrackEnded;
+        _audioEngine.PreparedTrackActivated -= OnAudioPreparedTrackActivated;
         _audioEngine.StatusMessageRaised -= OnAudioStatusMessageRaised;
+        _playlistService.NextTrackInvalidated -= OnPlaylistNextTrackInvalidated;
         ShaderAccelerationService.Instance.TelemetryUpdated -= OnShaderTelemetryUpdated;
         ShaderAccelerationService.Instance.SchedulingChanged -= OnShaderSchedulingChanged;
     }

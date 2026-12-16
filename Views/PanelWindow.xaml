@@ -352,16 +352,9 @@
                 </Grid>
 
                 <!-- TAB 2: Sound Effects & Output -->
-                <Grid Style="{StaticResource IntEqualsOneVisibility}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="12" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="12" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <Border Grid.Row="0" CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,12">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Style="{StaticResource IntEqualsOneVisibility}">
+                    <StackPanel Margin="0,0,8,0">
+                        <Border CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,12">
                         <StackPanel>
                             <Grid Margin="0,0,0,8">
                                 <TextBlock Text="音频输出" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" />
@@ -395,10 +388,43 @@
                                     </StackPanel>
                                 </Border>
                             </Grid>
+
+                            <Border Height="1" Background="{DynamicResource GlassDividerBrush}" Margin="0,10" />
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="歌曲淡入淡出"
+                                           FontSize="13"
+                                           Foreground="{DynamicResource TextBodyBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,12,0"
+                                           ToolTip="关闭时保持无缝播放（Gapless）；开启后在切歌前自动等功率交叉淡入淡出（短歌 &lt;30 秒自动跳过）" />
+                                <Slider Grid.Column="1"
+                                        Minimum="0"
+                                        Maximum="12"
+                                        TickFrequency="0.5"
+                                        IsSnapToTickEnabled="True"
+                                        Value="{Binding CrossfadeSeconds, Mode=TwoWay}"
+                                        Style="{StaticResource GlowHorizontalSliderStyle}" />
+                                <TextBlock Grid.Column="2"
+                                           Text="{Binding CrossfadeDisplayText}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Right"
+                                           TextAlignment="Right"
+                                           MinWidth="58"
+                                           Margin="10,0,0,0" />
+                            </Grid>
                         </StackPanel>
                     </Border>
 
-                    <Border Grid.Row="2" CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,12">
+                        <Border Margin="0,12,0,0" CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,12">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -505,30 +531,31 @@
                         </Grid>
                     </Border>
 
-                    <Border Grid.Row="4" CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,12">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <CheckBox Grid.Column="0"
-                                      HorizontalAlignment="Left"
-                                      VerticalAlignment="Center"
-                                      IsChecked="{Binding IsSoftLimiterEnabled, Mode=TwoWay}"
-                                      Style="{StaticResource GlowSwitchStyle}"
-                                      ToolTip="内置前视与直流阻断限幅器，自动平滑高音量或均衡器推高产生的瞬态峰值，防止削波破音与失真">
-                                <TextBlock Text="防削波限幅" FontSize="13" Foreground="{DynamicResource TextBodyBrush}" />
-                            </CheckBox>
-                            <TextBlock Grid.Column="1"
-                                       Text="自动平滑高音量或均衡器增益产生的瞬态峰值，防止削波破音与失真"
-                                       FontSize="11"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       VerticalAlignment="Center"
-                                       TextWrapping="Wrap"
-                                       Margin="14,0,0,0" />
-                        </Grid>
-                    </Border>
-                </Grid>
+                        <Border Margin="0,12,0,0" CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox Grid.Column="0"
+                                          HorizontalAlignment="Left"
+                                          VerticalAlignment="Center"
+                                          IsChecked="{Binding IsSoftLimiterEnabled, Mode=TwoWay}"
+                                          Style="{StaticResource GlowSwitchStyle}"
+                                          ToolTip="内置前视与直流阻断限幅器，自动平滑高音量或均衡器推高产生的瞬态峰值，防止削波破音与失真">
+                                    <TextBlock Text="防削波限幅" FontSize="13" Foreground="{DynamicResource TextBodyBrush}" />
+                                </CheckBox>
+                                <TextBlock Grid.Column="1"
+                                           Text="自动平滑高音量或均衡器增益产生的瞬态峰值，防止削波破音与失真"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="14,0,0,0" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
 
                 <!-- TAB 3: Player Settings -->
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Style="{StaticResource IntEqualsTwoVisibility}">

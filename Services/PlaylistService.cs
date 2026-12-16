@@ -18,15 +18,28 @@ public sealed class PlaylistService
     private readonly MetadataService _metadataService;
     private readonly Stack<int> _shuffleHistory = new();
     private readonly List<TrackItem> _playNextQueue = [];
+    private bool _hasPeekedNext;
+    private TrackItem? _peekedNextTrack;
+    private TrackItem? _peekedForCurrentTrack;
+    private PlaybackMode _peekedMode;
+    private bool _peekedIsShuffle;
+    private bool _peekedIsAutoAdvance;
+    private int _peekedTracksCount = -1;
 
     public ObservableCollection<TrackItem> Tracks { get; } = [];
     public int CurrentIndex { get; private set; } = -1;
     public TrackItem? CurrentTrack =>
         CurrentIndex >= 0 && CurrentIndex < Tracks.Count ? Tracks[CurrentIndex] : null;
 
+    /// <summary>
+    /// Raised whenever playlist mutations invalidate any previously peeked upcoming track.
+    /// </summary>
+    public event EventHandler? NextTrackInvalidated;
+
     public PlaylistService(MetadataService metadataService)
     {
         _metadataService = metadataService;
+        Tracks.CollectionChanged += (_, _) => InvalidatePeekedNextTrack();
     }
 
     public IReadOnlyList<TrackItem> ImportPaths(IEnumerable<string> paths)
@@ -397,6 +410,7 @@ public sealed class PlaylistService
 
         // Preserve FIFO play-next order: first queued plays first right after CurrentTrack.
         _playNextQueue.Add(target);
+        InvalidatePeekedNextTrack();
         return (target, false);
     }
 
@@ -446,6 +460,8 @@ public sealed class PlaylistService
         {
             CurrentIndex = -1;
         }
+
+        InvalidatePeekedNextTrack(notify: false);
     }
 
     public TrackItem? SelectByPath(string? filePath)
@@ -488,6 +504,8 @@ public sealed class PlaylistService
         {
             CurrentIndex = -1;
         }
+
+        InvalidatePeekedNextTrack();
     }
 
     public void Clear()
@@ -496,6 +514,7 @@ public sealed class PlaylistService
         _shuffleHistory.Clear();
         _playNextQueue.Clear();
         CurrentIndex = -1;
+        InvalidatePeekedNextTrack();
     }
 
     public void SyncFromLibrary(IEnumerable<LibrarySong> songs, string? activePath)
@@ -526,30 +545,135 @@ public sealed class PlaylistService
         {
             SelectByPath(activePath);
         }
+
+        InvalidatePeekedNextTrack();
+    }
+
+    /// <summary>
+    /// Clears any cached peeked upcoming track so the next peek/advance recomputes cleanly.
+    /// </summary>
+    public void InvalidatePeekedNextTrack(bool notify = true)
+    {
+        bool hadPeek = _hasPeekedNext;
+        _hasPeekedNext = false;
+        _peekedNextTrack = null;
+        _peekedForCurrentTrack = null;
+        _peekedTracksCount = -1;
+        if (notify && (hadPeek || Tracks.Count > 0))
+        {
+            NextTrackInvalidated?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Peeks the upcoming track without advancing queue or playback history state.
+    /// In Shuffle mode, remembers the chosen candidate so subsequent consumption returns the same track.
+    /// </summary>
+    public TrackItem? PeekNextTrack(PlaybackMode mode, bool isShuffle, bool isAutoAdvance)
+    {
+        if (Tracks.Count == 0)
+        {
+            InvalidatePeekedNextTrack(notify: false);
+            return null;
+        }
+
+        TrackItem? queuedCandidate = PeekPlayNextCandidate(prune: false);
+        if (queuedCandidate != null)
+        {
+            CachePeekResult(queuedCandidate, mode, isShuffle, isAutoAdvance);
+            return queuedCandidate;
+        }
+
+        if (HasValidCachedPeek(mode, isShuffle, isAutoAdvance))
+        {
+            return _peekedNextTrack;
+        }
+
+        TrackItem? computed = ComputeFallbackNextTrack(mode, isShuffle, isAutoAdvance);
+        CachePeekResult(computed, mode, isShuffle, isAutoAdvance);
+        return computed;
     }
 
     public TrackItem? GetNextTrack(PlaybackMode mode, bool isShuffle, bool isAutoAdvance)
     {
         if (Tracks.Count == 0)
-            return null;
-
-        // Drain FIFO play-next queue while pruning stale/missing items.
-        while (_playNextQueue.Count > 0)
         {
-            TrackItem candidate = _playNextQueue[0];
-            if (!Tracks.Contains(candidate))
+            InvalidatePeekedNextTrack(notify: false);
+            return null;
+        }
+
+        TrackItem? queuedCandidate = PeekPlayNextCandidate(prune: true);
+        if (queuedCandidate != null)
+        {
+            InvalidatePeekedNextTrack(notify: false);
+            return queuedCandidate;
+        }
+
+        if (HasValidCachedPeek(mode, isShuffle, isAutoAdvance))
+        {
+            TrackItem? cached = _peekedNextTrack;
+            InvalidatePeekedNextTrack(notify: false);
+            return cached;
+        }
+
+        InvalidatePeekedNextTrack(notify: false);
+        return ComputeFallbackNextTrack(mode, isShuffle, isAutoAdvance);
+    }
+
+    private TrackItem? PeekPlayNextCandidate(bool prune)
+    {
+        for (int i = 0; i < _playNextQueue.Count; i++)
+        {
+            TrackItem candidate = _playNextQueue[i];
+            if (!Tracks.Contains(candidate) || ReferenceEquals(candidate, CurrentTrack))
             {
-                _playNextQueue.RemoveAt(0);
+                if (prune)
+                {
+                    _playNextQueue.RemoveAt(i);
+                    i--;
+                }
                 continue;
             }
-            if (ReferenceEquals(candidate, CurrentTrack))
-            {
-                _playNextQueue.RemoveAt(0);
-                continue;
-            }
+
             return candidate;
         }
 
+        return null;
+    }
+
+    private bool HasValidCachedPeek(PlaybackMode mode, bool isShuffle, bool isAutoAdvance)
+    {
+        if (!_hasPeekedNext)
+            return false;
+
+        if (!ReferenceEquals(_peekedForCurrentTrack, CurrentTrack) ||
+            _peekedMode != mode ||
+            _peekedIsShuffle != isShuffle ||
+            _peekedIsAutoAdvance != isAutoAdvance ||
+            _peekedTracksCount != Tracks.Count)
+        {
+            return false;
+        }
+
+        if (_peekedNextTrack != null && !Tracks.Contains(_peekedNextTrack))
+            return false;
+
+        return true;
+    }
+
+    private void CachePeekResult(TrackItem? candidate, PlaybackMode mode, bool isShuffle, bool isAutoAdvance)
+    {
+        _hasPeekedNext = true;
+        _peekedNextTrack = candidate;
+        _peekedForCurrentTrack = CurrentTrack;
+        _peekedMode = mode;
+        _peekedIsShuffle = isShuffle;
+        _peekedIsAutoAdvance = isAutoAdvance;
+        _peekedTracksCount = Tracks.Count;
+    }
+
+    private TrackItem? ComputeFallbackNextTrack(PlaybackMode mode, bool isShuffle, bool isAutoAdvance)
+    {
         if (isAutoAdvance && mode == PlaybackMode.SingleLoop && CurrentTrack != null)
         {
             return CurrentTrack;

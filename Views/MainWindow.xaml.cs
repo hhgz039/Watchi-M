@@ -284,6 +284,20 @@ public partial class MainWindow : Window
         WatchiM.Services.ShaderAccelerationService.Instance.SetUiIdle(WindowState == WindowState.Minimized || !IsVisible);
     }
 
+    protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        if (e.Handled || e.IsRepeat || e.Key != Key.Escape || _viewModel.IsLibraryViewOpen)
+            return;
+
+        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)
+            return;
+
+        _viewModel.MinimizeWindowCommand.Execute(null);
+        e.Handled = true;
+    }
+
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);

@@ -25,7 +25,9 @@ public sealed class AppSettings
     public bool IsEqualizerEnabled { get; set; } = true;
     public double[] EqualizerGains { get; set; } = new double[10];
     public List<CustomEqualizerPresetData> CustomEqualizerPresets { get; set; } = [];
+    public string? ActiveEqualizerPresetName { get; set; }
     public bool IsSoftLimiterEnabled { get; set; } = true;
+    public double CrossfadeSeconds { get; set; }
     public bool IsPanelPinned { get; set; }
     public double PlayerScale { get; set; } = 1.0;
     public double PlayerFontSize { get; set; } = 22.0;

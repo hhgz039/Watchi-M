@@ -1338,6 +1338,39 @@
                                                     </StackPanel>
                                                 </Border>
                                             </Grid>
+
+                                            <Border Height="1" Background="{DynamicResource GlassDividerBrush}" Margin="0,10" />
+
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0"
+                                                           Text="歌曲淡入淡出"
+                                                           FontSize="{DynamicResource LibBodyFontSize}"
+                                                           Foreground="{DynamicResource TextBodyBrush}"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,14,0"
+                                                           ToolTip="关闭时保持无缝播放（Gapless）；开启后在切歌前自动等功率交叉淡入淡出（短歌 &lt;30 秒自动跳过）" />
+                                                <Slider Grid.Column="1"
+                                                        Minimum="0"
+                                                        Maximum="12"
+                                                        TickFrequency="0.5"
+                                                        IsSnapToTickEnabled="True"
+                                                        Value="{Binding SettingsPanel.CrossfadeSeconds, Mode=TwoWay}"
+                                                        Style="{StaticResource GlowHorizontalSliderStyle}" />
+                                                <TextBlock Grid.Column="2"
+                                                           Text="{Binding SettingsPanel.CrossfadeDisplayText}"
+                                                           FontSize="{DynamicResource LibMetaFontSize}"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           HorizontalAlignment="Right"
+                                                           VerticalAlignment="Center"
+                                                           Margin="10,0,0,0"
+                                                           MinWidth="60"
+                                                           TextAlignment="Right" />
+                                            </Grid>
                                         </StackPanel>
                                     </Border>
 

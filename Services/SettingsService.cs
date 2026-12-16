@@ -114,11 +114,45 @@ public sealed class SettingsService
         {
             for (int i = 0; i < 10; i++)
             {
-                settings.EqualizerGains[i] = SanitizeFinite(settings.EqualizerGains[i], 0.0, -12.0, 12.0);
+                settings.EqualizerGains[i] = SanitizeFinite(settings.EqualizerGains[i], 0.0, -12.0, 12.0, allowNegative: true);
             }
         }
 
+        var sanitizedCustomPresets = new List<CustomEqualizerPresetData>();
+        var seenPresetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var preset in settings.CustomEqualizerPresets)
+        {
+            if (preset == null || string.IsNullOrWhiteSpace(preset.Name))
+                continue;
+
+            string trimmedName = preset.Name.Trim();
+            if (!seenPresetNames.Add(trimmedName))
+                continue;
+
+            var cleanGains = new double[10];
+            if (preset.Gains != null)
+            {
+                for (int i = 0; i < 10 && i < preset.Gains.Length; i++)
+                {
+                    cleanGains[i] = SanitizeFinite(preset.Gains[i], 0.0, -12.0, 12.0, allowNegative: true);
+                }
+            }
+
+            sanitizedCustomPresets.Add(new CustomEqualizerPresetData
+            {
+                Name = trimmedName,
+                Gains = cleanGains
+            });
+        }
+
+        settings.CustomEqualizerPresets = sanitizedCustomPresets;
+        if (settings.ActiveEqualizerPresetName != null)
+        {
+            settings.ActiveEqualizerPresetName = settings.ActiveEqualizerPresetName.Trim();
+        }
+
         settings.Volume = SanitizeFinite(settings.Volume, 0.8, 0.0, 1.0);
+        settings.CrossfadeSeconds = SanitizeFinite(settings.CrossfadeSeconds, 0.0, 0.0, 12.0);
         settings.VinylSecondsPerRevolution = SanitizeFinite(settings.VinylSecondsPerRevolution, 8.0, 4.0, 16.0);
         settings.PlayerScale = SanitizeFinite(settings.PlayerScale, 1.0, 0.65, 1.60);
         settings.PlayerFontSize = SanitizeFinite(settings.PlayerFontSize, 22.0, 16.0, 32.0);
