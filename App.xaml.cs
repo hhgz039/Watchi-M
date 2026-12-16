@@ -437,7 +437,9 @@ public partial class App : Application
                 _panelViewModel.ExportEqualizerGains(),
                 _panelViewModel.ExportCustomPresets(),
                 _panelViewModel.PanelWindowLeft,
-                _panelViewModel.PanelWindowTop);
+                _panelViewModel.PanelWindowTop,
+                _panelViewModel.ExportActivePresetName(),
+                _panelViewModel.CrossfadeSeconds);
             _ = _settingsService.SaveAsync(snapshot).ContinueWith(
                 t =>
                 {
@@ -476,7 +478,9 @@ public partial class App : Application
                     _panelViewModel.ExportEqualizerGains(),
                     _panelViewModel.ExportCustomPresets(),
                     _panelViewModel.PanelWindowLeft,
-                    _panelViewModel.PanelWindowTop);
+                    _panelViewModel.PanelWindowTop,
+                    _panelViewModel.ExportActivePresetName(),
+                    _panelViewModel.CrossfadeSeconds);
                 _settingsService.Save(snapshot);
             }
         }
