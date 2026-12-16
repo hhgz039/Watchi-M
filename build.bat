@@ -21,7 +21,7 @@ if errorlevel 1 (
     )
 )
 if errorlevel 1 (
-    echo [ERROR] No compatible .NET 8/9/10 SDK found. Installed SDKs:
+    echo [ERROR] No compatible .NET 10+ SDK found. Installed SDKs:
     "%DOTNET_CMD%" --list-sdks
     exit /b 1
 )
@@ -47,5 +47,5 @@ echo [OK] Built: %~dp0build\Watchi M.exe
 exit /b 0
 
 :check_sdk
-"%DOTNET_CMD%" --list-sdks | findstr /R "^[89]\. ^1[0-9]\." >nul 2>nul
+"%DOTNET_CMD%" --list-sdks | findstr /R "^1[0-9]\." >nul 2>nul
 exit /b %errorlevel%

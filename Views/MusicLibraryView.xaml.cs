@@ -7,7 +7,9 @@ using System.Windows.Media.Animation;
 using WatchiM.Models;
 using WatchiM.Services;
 using WatchiM.ViewModels;
+using ContextMenu = System.Windows.Controls.ContextMenu;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using MenuItem = System.Windows.Controls.MenuItem;
 using UserControl = System.Windows.Controls.UserControl;
 
 namespace WatchiM.Views;

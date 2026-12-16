@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using WatchiM.Views;
+using MenuItem = System.Windows.Controls.MenuItem;
 
 namespace WatchiM.Services;
 

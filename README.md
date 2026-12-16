@@ -1,8 +1,8 @@
 # Watchi M
 
-**Watchi M** 是一款基于 **C# WPF (.NET 8)** 构建的极简桌面悬浮黑胶音乐播放器。项目以无边框悬浮黑胶唱片为核心视觉交互，结合隐匿式控制栏、桌面同步歌词、**云璃 / 墨璃**双拟态半透明玻璃主题、本地音乐库以及 10 段自定义均衡器与 WASAPI 音频引擎，为桌面日常听歌提供轻量、高颜值的离线播放体验。
+**Watchi M** 是一款基于 **C# WPF (.NET 10)** 构建的极简桌面悬浮黑胶音乐播放器。项目以无边框悬浮黑胶唱片为核心视觉交互，结合隐匿式控制栏、桌面同步歌词、**云璃 / 墨璃**双拟态半透明玻璃主题、本地音乐库以及 10 段自定义均衡器与 WASAPI 音频引擎，为桌面日常听歌提供轻量、高颜值的离线播放体验。
 
-> **立即体验**：前往 [GitHub Releases](https://github.com/l1011186781-commits/Watchi-M/releases/latest) 下载 `Watchi-M-v1.1-win-x64.zip`（运行前需确认系统已安装 **.NET 8 Windows Desktop Runtime**）。
+> **立即体验**：前往 [GitHub Releases](https://github.com/l1011186781-commits/Watchi-M/releases/latest) 查看发布版本（本升级分支构建产物运行前需确认系统已安装 **.NET 10 Windows Desktop Runtime**）。
 
 ---
 
@@ -50,12 +50,12 @@
 
 ## 技术栈与主要依赖
 
-- **运行平台**：Windows 10 / 11（`net8.0-windows`，WPF + WinForms 托盘支持，PerMonitorV2 高分屏感知）
+- **运行平台**：Windows 10 / 11（`net10.0-windows`，WPF + WinForms 托盘支持，PerMonitorV2 高分屏感知）
 - **核心依赖（`WatchiM.csproj`）**：
-  - `CommunityToolkit.Mvvm` (`8.3.2`) — MVVM 架构、属性通知与命令绑定
+  - `CommunityToolkit.Mvvm` (`8.4.2`) — MVVM 架构、属性通知与命令绑定
   - `NAudio` (`2.2.1`) & `NAudio.Vorbis` (`1.5.0`) — 音频解码、BiQuad 均衡器、WASAPI 共享/独占输出
   - `TagLibSharp` (`2.3.0`) — 音频标签、采样率/位深、内嵌专辑封面与内嵌歌词读取
-  - `System.Text.Encoding.CodePages` (`8.0.0`) — 本地 GB18030 / 多编码 `.lrc` 歌词兼容
+  - `System.Text.Encoding.CodePages`（`.NET 10` 内置提供，无需显式包引用）— 本地 GB18030 / 多编码 `.lrc` 歌词兼容
 
 ---
 
@@ -70,7 +70,7 @@ Watch M/
 ├── ViewModels/     # MainViewModel、LibraryViewModel、PanelViewModel
 ├── Views/          # MainWindow、MusicLibraryView、PanelWindow、VinylDiscControl 与样式字典
 ├── App.xaml(.cs)   # 应用生命周期、单例互斥与全局设置加载/保存
-├── WatchiM.csproj  # .NET 8 工程配置
+├── WatchiM.csproj  # .NET 10 工程配置
 ├── build.bat       # Release 发布构建脚本（输出至 build/）
 ├── start.bat       # 快速启动构建产物脚本
 └── 使用教程.txt     # 本地完整操作指南
@@ -81,8 +81,8 @@ Watch M/
 ## 构建与运行
 
 ### 环境要求
-- 运行已发布的压缩包：Windows 系统安装 [.NET 8 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)
-- 从源码自行构建：安装 **.NET 8 SDK**
+- 运行已发布的压缩包：Windows 系统安装 [.NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)
+- 从源码自行构建：安装 **.NET 10 SDK**
 
 ### 源码构建命令
 
