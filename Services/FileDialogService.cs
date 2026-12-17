@@ -30,12 +30,20 @@ public sealed class FileDialogService
     }
 
     public string? PickFolder()
+        => PickFolder("选择音乐文件夹");
+
+    public string? PickFolder(string title, string? initialDirectory = null)
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog
         {
-            Title = "选择音乐文件夹",
+            Title = title,
             Multiselect = false
         };
+
+        if (!string.IsNullOrWhiteSpace(initialDirectory) && System.IO.Directory.Exists(initialDirectory))
+        {
+            dialog.InitialDirectory = initialDirectory;
+        }
 
         Window? owner = ResolveOwner();
         bool? ok = owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();

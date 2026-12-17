@@ -1952,6 +1952,41 @@
                                                 </CheckBox>
                                             </WrapPanel>
 
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="安装位置" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding SettingsPanel.Updates.InstallDirectoryPath}"
+                                                           ToolTip="{Binding SettingsPanel.Updates.InstallDirectoryPath}"
+                                                           FontSize="{DynamicResource LibMetaFontSize}"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,10,0" />
+                                                <Button Grid.Column="2" Content="打开目录" Height="26" Padding="10,0" Margin="0,0,6,0"
+                                                        Style="{StaticResource PanelPillButtonStyle}"
+                                                        Command="{Binding SettingsPanel.Updates.OpenInstallDirectoryCommand}" />
+                                                <Button Grid.Column="3" Content="更改位置" Height="26" Padding="10,0"
+                                                        IsEnabled="{Binding SettingsPanel.Updates.CanChangeInstallLocation}"
+                                                        Command="{Binding SettingsPanel.Updates.ChangeInstallLocationCommand}"
+                                                        ToolTip="将 Watchi M 迁移到自定义目录（保留 %AppData%\Watchi M 中的设置与歌单，仅安装版与便携版支持）">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource PanelPillButtonStyle}">
+                                                            <Style.Triggers>
+                                                                <Trigger Property="IsEnabled" Value="False">
+                                                                    <Setter Property="Opacity" Value="0.45" />
+                                                                </Trigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                            </Grid>
+
                                             <TextBlock Text="{Binding SettingsPanel.Updates.StatusMessage}"
                                                        FontSize="{DynamicResource LibBodyFontSize}"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"

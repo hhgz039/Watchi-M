@@ -281,6 +281,7 @@ public partial class App : Application
         {
             _updateService.PersistSettingsRequested += OnUpdatePersistSettingsRequested;
             _updateService.ApplyNowAndRestartRequested += OnUpdateApplyNowAndRestartRequested;
+            _updateService.MigrationRelaunchRequested += OnUpdateMigrationRelaunchRequested;
             _updateService.NotificationRequested += OnUpdateNotificationRequested;
         }
     }
@@ -299,6 +300,14 @@ public partial class App : Application
             return;
 
         Dispatcher.Invoke(() => ShutdownGracefully(applyUpdateNowAndRestart: true));
+    }
+
+    private void OnUpdateMigrationRelaunchRequested(object? sender, InstallMigrationPlan plan)
+    {
+        if (_disposedOrShuttingDown())
+            return;
+
+        Dispatcher.Invoke(() => CompleteInstallMigrationAndRestart(plan));
     }
 
     private void OnUpdateNotificationRequested(object? sender, string message)
@@ -492,6 +501,23 @@ public partial class App : Application
         try { Shutdown(); } catch { }
     }
 
+    private void CompleteInstallMigrationAndRestart(InstallMigrationPlan plan)
+    {
+        if (_isShuttingDown)
+        {
+            _mainWindow?.AllowShutdownClose();
+            return;
+        }
+
+        _isShuttingDown = true;
+        SaveSettingsAndDispose();
+        _mainWindow?.AllowShutdownClose();
+        try { _panelWindow?.Close(); } catch { }
+        try { _mainWindow?.Close(); } catch { }
+        UpdateService.SpawnPostExitMigrationScript(plan);
+        try { Shutdown(); } catch { }
+    }
+
     private void SaveSettingsSnapshot()
     {
         if (_hasDisposed || _isShuttingDown)
@@ -532,6 +558,7 @@ public partial class App : Application
         {
             try { _updateService.PersistSettingsRequested -= OnUpdatePersistSettingsRequested; } catch { }
             try { _updateService.ApplyNowAndRestartRequested -= OnUpdateApplyNowAndRestartRequested; } catch { }
+            try { _updateService.MigrationRelaunchRequested -= OnUpdateMigrationRelaunchRequested; } catch { }
             try { _updateService.NotificationRequested -= OnUpdateNotificationRequested; } catch { }
         }
 

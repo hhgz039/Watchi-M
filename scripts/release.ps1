@@ -154,6 +154,11 @@ try {
         throw "vpk pack failed with exit code $LASTEXITCODE."
     }
 
+    $customInstallBat = Join-Path $PSScriptRoot "WatchiM-CustomInstall.bat"
+    if (Test-Path $customInstallBat) {
+        Copy-Item $customInstallBat (Join-Path $resolvedOutputDir "WatchiM-CustomInstall.bat") -Force
+    }
+
     Write-Host "`n[OK] Velopack artifacts created in: $resolvedOutputDir"
     Get-ChildItem $resolvedOutputDir | Select-Object Name, Length | Format-Table -AutoSize
 }

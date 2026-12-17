@@ -89,7 +89,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         _playlistService = playlistService;
         _mainViewModel = mainViewModel;
         _fileDialogService = fileDialogService;
-        Updates = new UpdateSettingsViewModel(updateService);
+        Updates = new UpdateSettingsViewModel(updateService, fileDialogService);
 
         for (int i = 0; i < 10; i++)
         {

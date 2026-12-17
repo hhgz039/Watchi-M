@@ -1,9 +1,12 @@
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Text;
+using Microsoft.Win32;
 using Velopack;
 using Velopack.Locators;
 using Velopack.Sources;
+using Velopack.Windows;
 using WatchiM.Models;
 
 namespace WatchiM.Services;
@@ -27,8 +30,14 @@ public enum UpdateState
     ReadyToApply,
     ScheduledOnExit,
     Deferred,
+    Migrating,
     Error
 }
+
+public sealed record InstallMigrationPlan(
+    string SourceRootDir,
+    string TargetRootDir,
+    string LaunchExePath);
 
 /// <summary>
 /// Manages Velopack update discovery, background downloads, throttling, diagnostics, and deferred apply flows.
@@ -48,6 +57,7 @@ public sealed class UpdateService : IDisposable
     private readonly SemaphoreSlim _opLock = new(1, 1);
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly string _logFilePath;
+    private readonly IVelopackLocator? _locator;
     private readonly UpdateManager? _updateManager;
     private readonly IUpdateSource _updateSource;
     private readonly bool _isUsingProductionGithubSource;
@@ -72,6 +82,7 @@ public sealed class UpdateService : IDisposable
     public event EventHandler? StateChanged;
     public event EventHandler? PersistSettingsRequested;
     public event EventHandler? ApplyNowAndRestartRequested;
+    public event EventHandler<InstallMigrationPlan>? MigrationRelaunchRequested;
     public event EventHandler<string>? NotificationRequested;
 
     public UpdateService(
@@ -87,6 +98,7 @@ public sealed class UpdateService : IDisposable
 
         _isUsingProductionGithubSource = sourceOverride == null;
         _updateSource = sourceOverride ?? CreateProductionSource();
+        _locator = locatorOverride ?? (VelopackLocator.IsCurrentSet ? VelopackLocator.Current : null);
 
         try
         {
@@ -130,6 +142,10 @@ public sealed class UpdateService : IDisposable
     public bool CanSelfUpdate => _installKind is UpdateInstallKind.VelopackInstalled or UpdateInstallKind.VelopackPortable;
     public string CurrentVersionText => _currentVersionText;
     public string LogFilePath => _logFilePath;
+    public string InstallDirectoryPath => CanSelfUpdate && ResolveRootAppDir() is string rootDir
+        ? rootDir
+        : TrimTrailingDirectorySeparators(AppContext.BaseDirectory);
+    public bool CanChangeInstallLocation => CanSelfUpdate && ResolveRootAppDir() != null;
 
     public string InstallKindLabel => _installKind switch
     {
@@ -722,6 +738,488 @@ public sealed class UpdateService : IDisposable
             LogDiagnostic("OpenReleasesPage", ex);
             SetState(State, $"无法自动打开浏览器，请访问：{ReleasesPageUrl}", DownloadProgress);
         }
+    }
+
+    public void OpenInstallDirectory()
+    {
+        string dir = InstallDirectoryPath;
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{dir}\"",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            LogDiagnostic("OpenInstallDirectory", ex);
+        }
+    }
+
+    public static bool TryResolveMigrationTarget(
+        string? selectedFolder,
+        string? currentRootDir,
+        out string targetDir,
+        out string errorMessage)
+    {
+        targetDir = string.Empty;
+        errorMessage = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(selectedFolder))
+        {
+            errorMessage = "请选择有效的目标文件夹。";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(currentRootDir))
+        {
+            errorMessage = "当前运行环境不支持安装目录迁移。";
+            return false;
+        }
+
+        string currentFull;
+        string selectedFull;
+        try
+        {
+            currentFull = TrimTrailingDirectorySeparators(Path.GetFullPath(currentRootDir));
+            selectedFull = TrimTrailingDirectorySeparators(Path.GetFullPath(selectedFolder.Trim()));
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"路径无效：{ex.Message}";
+            return false;
+        }
+
+        string leaf = Path.GetFileName(selectedFull);
+        bool appendAppFolder =
+            !string.Equals(leaf, "WatchiM", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(leaf, "Watchi M", StringComparison.OrdinalIgnoreCase) &&
+            Directory.Exists(selectedFull) &&
+            HasAnyFileSystemEntries(selectedFull);
+
+        targetDir = TrimTrailingDirectorySeparators(
+            appendAppFolder ? Path.Combine(selectedFull, "WatchiM") : selectedFull);
+
+        if (string.Equals(targetDir, currentFull, StringComparison.OrdinalIgnoreCase))
+        {
+            errorMessage = "目标位置与当前安装目录相同，无需迁移。";
+            return false;
+        }
+
+        if (IsSubPathOf(targetDir, currentFull) || IsSubPathOf(currentFull, targetDir))
+        {
+            errorMessage = "目标目录不能包含当前安装目录，也不能位于当前安装目录内部。";
+            return false;
+        }
+
+        if (Directory.Exists(targetDir) && HasAnyFileSystemEntries(targetDir))
+        {
+            errorMessage = "目标目录非空，请选择空目录或上层文件夹（系统会自动新建 WatchiM 子文件夹）。";
+            return false;
+        }
+
+        bool createdProbeDir = false;
+        try
+        {
+            if (!Directory.Exists(targetDir))
+            {
+                Directory.CreateDirectory(targetDir);
+                createdProbeDir = true;
+            }
+
+            string probe = Path.Combine(targetDir, $".watchim_write_probe_{Guid.NewGuid():N}");
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"目标目录不可写：{FormatShortError(ex)}";
+            return false;
+        }
+        finally
+        {
+            if (createdProbeDir)
+            {
+                try
+                {
+                    if (Directory.Exists(targetDir) && !HasAnyFileSystemEntries(targetDir))
+                    {
+                        Directory.Delete(targetDir, recursive: false);
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+    }
+
+    public async Task<(bool Success, string Message)> MigrateInstallLocationAsync(
+        string selectedOrResolvedFolder,
+        IReadOnlyList<string>? shortcutDirsOverride = null,
+        string? uninstallRegSubKeyOverride = null,
+        bool launchHelperProcess = true,
+        CancellationToken cancellationToken = default)
+    {
+        if (_disposed || !CanChangeInstallLocation || ResolveRootAppDir() is not string sourceRoot)
+        {
+            return (false, "当前运行环境不支持更改安装位置（仅 Velopack 安装版与便携版支持）。");
+        }
+
+        if (!TryResolveMigrationTarget(selectedOrResolvedFolder, sourceRoot, out string targetRoot, out string validationError))
+        {
+            return (false, validationError);
+        }
+
+        try
+        {
+            if (!await _opLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+            {
+                return (false, "正在执行检查更新或下载操作，请稍后再试。");
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            return (false, "更新服务已关闭。");
+        }
+
+        UpdateState prevState;
+        string prevMessage;
+        int prevProgress;
+        lock (_stateLock)
+        {
+            prevState = _state;
+            prevMessage = _statusMessage;
+            prevProgress = _downloadProgress;
+        }
+
+        bool targetCreatedFresh = !Directory.Exists(targetRoot);
+        try
+        {
+            SetState(UpdateState.Migrating, $"正在复制程序到 {targetRoot}...", progress: 0);
+            LogInfo($"Starting install location migration: '{sourceRoot}' -> '{targetRoot}' (kind={_installKind}).");
+
+            await Task.Run(() => CopyInstallDirectoryTree(sourceRoot, targetRoot, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+
+            string newUpdateExe = Path.Combine(targetRoot, "Update.exe");
+            string newCurrentExe = Path.Combine(targetRoot, "current", "Watchi M.exe");
+            if (!File.Exists(newUpdateExe) || !File.Exists(newCurrentExe))
+            {
+                throw new InvalidOperationException("新目录中缺少关键程序文件，已取消迁移。");
+            }
+
+            if (_installKind == UpdateInstallKind.VelopackInstalled)
+            {
+                string appId = !string.IsNullOrWhiteSpace(_updateManager?.AppId) ? _updateManager.AppId : "WatchiM";
+                string regSubKey = string.IsNullOrWhiteSpace(uninstallRegSubKeyOverride)
+                    ? $@"Software\Microsoft\Windows\CurrentVersion\Uninstall\{appId}"
+                    : uninstallRegSubKeyOverride;
+                UpdateUninstallRegistryPaths(regSubKey, sourceRoot, targetRoot);
+
+                IReadOnlyList<string> shortcutDirs = shortcutDirsOverride ?? GetDefaultShortcutSearchDirs();
+                UpdateShortcutsTargetPaths(shortcutDirs, sourceRoot, targetRoot);
+            }
+
+            string stubExe = Path.Combine(targetRoot, "Watchi M.exe");
+            string launchExe = File.Exists(stubExe) ? stubExe : newCurrentExe;
+            var plan = new InstallMigrationPlan(sourceRoot, targetRoot, launchExe);
+
+            SetState(UpdateState.Migrating, "文件迁移完成，正在重启并清理原目录...", progress: 100);
+            LogInfo($"Migration copy and metadata update succeeded; relaunching '{launchExe}'.");
+
+            if (launchHelperProcess)
+            {
+                MigrationRelaunchRequested?.Invoke(this, plan);
+            }
+
+            return (true, $"已迁移至 {targetRoot}");
+        }
+        catch (OperationCanceledException)
+        {
+            CleanupFailedMigrationTarget(targetRoot, targetCreatedFresh);
+            SetState(prevState, prevMessage, prevProgress);
+            return (false, "已取消安装位置迁移。");
+        }
+        catch (Exception ex)
+        {
+            CleanupFailedMigrationTarget(targetRoot, targetCreatedFresh);
+            LogDiagnostic("MigrateInstallLocation", ex);
+            SetState(prevState, $"迁移失败：{FormatShortError(ex)}", prevProgress);
+            return (false, $"迁移安装位置失败：{FormatShortError(ex)}");
+        }
+        finally
+        {
+            try { _opLock.Release(); } catch (ObjectDisposedException) { }
+        }
+    }
+
+    public static bool SpawnPostExitMigrationScript(InstallMigrationPlan plan)
+    {
+        try
+        {
+            string scriptPath = Path.Combine(Path.GetTempPath(), $"watchim_migrate_{Guid.NewGuid():N}.cmd");
+            int currentPid = Environment.ProcessId;
+            string script =
+                "@echo off\r\n" +
+                "chcp 65001 >nul\r\n" +
+                $"set \"WAIT_PID={currentPid}\"\r\n" +
+                "for /L %%i in (1,1,20) do (\r\n" +
+                "    tasklist /FI \"PID eq %WAIT_PID%\" 2>nul | find \"%WAIT_PID%\" >nul || goto :after_exit\r\n" +
+                "    timeout /t 1 /nobreak >nul\r\n" +
+                ")\r\n" +
+                ":after_exit\r\n" +
+                $"start \"\" \"{plan.LaunchExePath}\"\r\n" +
+                "for /L %%i in (1,1,5) do (\r\n" +
+                $"    if not exist \"{plan.SourceRootDir}\" goto :cleanup_done\r\n" +
+                $"    rmdir /s /q \"{plan.SourceRootDir}\" >nul 2>nul\r\n" +
+                "    timeout /t 1 /nobreak >nul\r\n" +
+                ")\r\n" +
+                ":cleanup_done\r\n" +
+                "del \"%~f0\" >nul 2>nul\r\n";
+
+            File.WriteAllText(scriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = $"/c \"{scriptPath}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Path.GetTempPath()
+            });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"[UpdateService] SpawnPostExitMigrationScript failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    private string? ResolveRootAppDir()
+    {
+        if (!string.IsNullOrWhiteSpace(_locator?.RootAppDir))
+            return TrimTrailingDirectorySeparators(Path.GetFullPath(_locator.RootAppDir));
+
+        try
+        {
+            string baseDir = TrimTrailingDirectorySeparators(Path.GetFullPath(AppContext.BaseDirectory));
+            string? parent = Directory.GetParent(baseDir)?.FullName;
+            if (!string.IsNullOrWhiteSpace(parent) && File.Exists(Path.Combine(parent, "Update.exe")))
+                return TrimTrailingDirectorySeparators(parent);
+        }
+        catch
+        {
+        }
+
+        return null;
+    }
+
+    private void CopyInstallDirectoryTree(string sourceDir, string targetDir, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(targetDir);
+
+        foreach (string file in Directory.GetFiles(sourceDir))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string name = Path.GetFileName(file);
+            if (string.Equals(name, ".velopack_lock", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string destFile = Path.Combine(targetDir, name);
+            try
+            {
+                File.Copy(file, destFile, overwrite: true);
+            }
+            catch (IOException ex) when (name.EndsWith(".log", StringComparison.OrdinalIgnoreCase))
+            {
+                LogInfo($"Skipped locked log file during migration ({name}): {ex.Message}");
+            }
+        }
+
+        foreach (string subDir in Directory.GetDirectories(sourceDir))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string name = Path.GetFileName(subDir);
+            if (string.Equals(name, "VelopackTemp", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            CopyInstallDirectoryTree(subDir, Path.Combine(targetDir, name), cancellationToken);
+        }
+    }
+
+    private void CleanupFailedMigrationTarget(string targetRoot, bool targetCreatedFresh)
+    {
+        try
+        {
+            if (targetCreatedFresh && Directory.Exists(targetRoot))
+            {
+                Directory.Delete(targetRoot, recursive: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogDiagnostic("CleanupFailedMigrationTarget", ex);
+        }
+    }
+
+    private void UpdateUninstallRegistryPaths(string regSubKey, string oldRoot, string newRoot)
+    {
+        try
+        {
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(regSubKey, writable: true);
+            if (key == null)
+                return;
+
+            foreach (string valueName in new[] { "InstallLocation", "DisplayIcon", "UninstallString", "QuietUninstallString" })
+            {
+                if (key.GetValue(valueName) is not string currentVal || string.IsNullOrWhiteSpace(currentVal))
+                    continue;
+
+                string updated = ReplacePathPrefixOrdinalIgnoreCase(currentVal, oldRoot, newRoot);
+                if (!string.Equals(updated, currentVal, StringComparison.Ordinal))
+                {
+                    key.SetValue(valueName, updated, RegistryValueKind.String);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogDiagnostic("UpdateUninstallRegistryPaths", ex);
+        }
+    }
+
+    private void UpdateShortcutsTargetPaths(IReadOnlyList<string> searchDirs, string oldRoot, string newRoot)
+    {
+        foreach (string root in searchDirs)
+        {
+            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+                continue;
+
+            IEnumerable<string> links;
+            try
+            {
+                links = Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories);
+            }
+            catch (Exception ex)
+            {
+                LogDiagnostic("EnumerateShortcuts", ex);
+                continue;
+            }
+
+            foreach (string lnk in links)
+            {
+                try
+                {
+                    using var shortcut = new ShellLink(lnk);
+                    bool changed = false;
+
+                    if (IsSameOrSubPathOf(shortcut.Target, oldRoot))
+                    {
+                        shortcut.Target = ReplacePathPrefixOrdinalIgnoreCase(shortcut.Target, oldRoot, newRoot);
+                        changed = true;
+                    }
+                    if (IsSameOrSubPathOf(shortcut.WorkingDirectory, oldRoot))
+                    {
+                        shortcut.WorkingDirectory = ReplacePathPrefixOrdinalIgnoreCase(shortcut.WorkingDirectory, oldRoot, newRoot);
+                        changed = true;
+                    }
+                    if (IsSameOrSubPathOf(shortcut.IconPath, oldRoot))
+                    {
+                        shortcut.IconPath = ReplacePathPrefixOrdinalIgnoreCase(shortcut.IconPath, oldRoot, newRoot);
+                        changed = true;
+                    }
+
+                    if (changed)
+                    {
+                        shortcut.Save();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogDiagnostic($"UpdateShortcut:{Path.GetFileName(lnk)}", ex);
+                }
+            }
+        }
+    }
+
+    private static IReadOnlyList<string> GetDefaultShortcutSearchDirs()
+    {
+        var dirs = new List<string>(2);
+        try
+        {
+            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            if (!string.IsNullOrWhiteSpace(desktop)) dirs.Add(desktop);
+        }
+        catch { }
+
+        try
+        {
+            string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            if (!string.IsNullOrWhiteSpace(programs)) dirs.Add(programs);
+        }
+        catch { }
+
+        return dirs;
+    }
+
+    private static string ReplacePathPrefixOrdinalIgnoreCase(string input, string oldRoot, string newRoot)
+    {
+        if (string.IsNullOrEmpty(input) || string.IsNullOrEmpty(oldRoot))
+            return input;
+
+        return input.Replace(oldRoot, newRoot, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool HasAnyFileSystemEntries(string path)
+    {
+        try
+        {
+            return Directory.EnumerateFileSystemEntries(path).Any();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsSubPathOf(string candidate, string parent)
+    {
+        if (string.IsNullOrWhiteSpace(candidate) || string.IsNullOrWhiteSpace(parent))
+            return false;
+
+        string trimmedParent = TrimTrailingDirectorySeparators(parent);
+        string normalizedParent = trimmedParent.EndsWith(Path.DirectorySeparatorChar)
+            ? trimmedParent
+            : trimmedParent + Path.DirectorySeparatorChar;
+        string normalizedCandidate = TrimTrailingDirectorySeparators(candidate);
+        return normalizedCandidate.StartsWith(normalizedParent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsSameOrSubPathOf(string? candidate, string parent)
+    {
+        if (string.IsNullOrWhiteSpace(candidate) || string.IsNullOrWhiteSpace(parent))
+            return false;
+
+        string normalizedCandidate = TrimTrailingDirectorySeparators(candidate.Trim());
+        string normalizedParent = TrimTrailingDirectorySeparators(parent.Trim());
+        return string.Equals(normalizedCandidate, normalizedParent, StringComparison.OrdinalIgnoreCase) ||
+               IsSubPathOf(normalizedCandidate, normalizedParent);
+    }
+
+    private static string TrimTrailingDirectorySeparators(string path)
+    {
+        string trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (trimmed.Length == 2 && trimmed[1] == ':')
+            return trimmed + Path.DirectorySeparatorChar;
+        return string.IsNullOrEmpty(trimmed) ? path : trimmed;
     }
 
     private void RecordCheckAttemptTimestamp(DateTimeOffset timestampUtc)

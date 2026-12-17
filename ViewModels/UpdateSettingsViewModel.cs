@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,16 +13,22 @@ namespace WatchiM.ViewModels;
 public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
 {
     private readonly UpdateService _updateService;
+    private readonly FileDialogService _fileDialogService;
     private bool _disposed;
 
-    public UpdateSettingsViewModel(UpdateService updateService)
+    public UpdateSettingsViewModel(UpdateService updateService, FileDialogService? fileDialogService = null)
     {
         _updateService = updateService;
+        _fileDialogService = fileDialogService ?? new FileDialogService();
         _updateService.StateChanged += OnServiceStateChanged;
     }
 
     public string CurrentVersionText => _updateService.CurrentVersionText;
     public string InstallKindLabel => _updateService.InstallKindLabel;
+    public string InstallDirectoryPath => _updateService.InstallDirectoryPath;
+    public bool CanChangeInstallLocation =>
+        _updateService.CanChangeInstallLocation &&
+        _updateService.State is not (UpdateState.Checking or UpdateState.Downloading or UpdateState.Migrating);
     public bool AreAutoTogglesEnabled => _updateService.CanSelfUpdate;
 
     public bool AutoCheckUpdates
@@ -54,7 +61,8 @@ public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
     public int DownloadProgress => _updateService.DownloadProgress;
     public bool IsChecking => _updateService.State == UpdateState.Checking;
     public bool IsDownloading => _updateService.State == UpdateState.Downloading;
-    public bool CanCheckUpdates => _updateService.State is not (UpdateState.Checking or UpdateState.Downloading);
+    public bool IsMigrating => _updateService.State == UpdateState.Migrating;
+    public bool CanCheckUpdates => _updateService.State is not (UpdateState.Checking or UpdateState.Downloading or UpdateState.Migrating);
     public bool CanDownload => _updateService.State == UpdateState.UpdateAvailable;
     public bool CanCancelDownload => _updateService.State == UpdateState.Downloading;
     public bool CanApplyNow => _updateService.State is UpdateState.ReadyToApply or UpdateState.ScheduledOnExit or UpdateState.Deferred;
@@ -90,6 +98,56 @@ public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
     private void OpenReleasesPage()
         => _updateService.OpenReleasesPage();
 
+    [RelayCommand]
+    private void OpenInstallDirectory()
+        => _updateService.OpenInstallDirectory();
+
+    [RelayCommand]
+    private async Task ChangeInstallLocationAsync()
+    {
+        if (!CanChangeInstallLocation)
+            return;
+
+        string? selected = _fileDialogService.PickFolder(
+            "选择 Watchi M 的新安装位置（系统将在所选文件夹下创建或使用 WatchiM 目录）",
+            _updateService.InstallDirectoryPath);
+        if (string.IsNullOrWhiteSpace(selected))
+            return;
+
+        if (!UpdateService.TryResolveMigrationTarget(
+                selected,
+                _updateService.InstallDirectoryPath,
+                out string resolvedTarget,
+                out string validationError))
+        {
+            System.Windows.MessageBox.Show(
+                validationError,
+                "无法更改安装位置",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        MessageBoxResult confirm = System.Windows.MessageBox.Show(
+            $"确认将 Watchi M 迁移到以下位置？\n\n目标位置：\n{resolvedTarget}\n\n• 设置、音乐库与歌单（%AppData%\\Watchi M）将完整保留\n• 迁移完成后将自动重启软件，并清理原安装目录",
+            "更改安装位置",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
+        (bool success, string message) = await _updateService.MigrateInstallLocationAsync(resolvedTarget);
+        if (!success && !_disposed)
+        {
+            System.Windows.MessageBox.Show(
+                message,
+                "迁移安装位置失败",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
     private void OnServiceStateChanged(object? sender, EventArgs e)
     {
         if (_disposed)
@@ -115,6 +173,8 @@ public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(CurrentVersionText));
         OnPropertyChanged(nameof(InstallKindLabel));
+        OnPropertyChanged(nameof(InstallDirectoryPath));
+        OnPropertyChanged(nameof(CanChangeInstallLocation));
         OnPropertyChanged(nameof(AreAutoTogglesEnabled));
         OnPropertyChanged(nameof(AutoCheckUpdates));
         OnPropertyChanged(nameof(AutoDownloadUpdates));
@@ -122,6 +182,7 @@ public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(DownloadProgress));
         OnPropertyChanged(nameof(IsChecking));
         OnPropertyChanged(nameof(IsDownloading));
+        OnPropertyChanged(nameof(IsMigrating));
         OnPropertyChanged(nameof(CanCheckUpdates));
         OnPropertyChanged(nameof(CanDownload));
         OnPropertyChanged(nameof(CanCancelDownload));

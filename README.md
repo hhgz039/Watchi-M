@@ -2,7 +2,7 @@
 
 **Watchi M** 是一款基于 **C# WPF (.NET 10)** 构建的极简桌面悬浮黑胶音乐播放器。项目以无边框悬浮黑胶唱片为核心视觉交互，结合隐匿式控制栏、桌面同步歌词、**云璃 / 墨璃**双拟态半透明玻璃主题、本地音乐库以及 10 段自定义均衡器与 WASAPI 音频引擎，为桌面日常听歌提供轻量、高颜值的离线播放体验。
 
-> **立即体验**：前往 [GitHub Releases](https://github.com/l1011186781-commits/Watchi-M/releases/latest) 查看发布版本（本升级分支构建产物运行前需确认系统已安装 **.NET 10 Windows Desktop Runtime**）。
+> **立即体验**：前往 [GitHub Releases](https://github.com/hhgz039/Watchi-M/releases/latest) 下载安装版（`WatchiM-win-Setup.exe`，支持自动更新，自包含内置 `.NET 10` 运行时无需额外安装）或便携版（`WatchiM-win-Portable.zip`）。如希望安装到非系统盘自定义目录，可同目录运行 `WatchiM-CustomInstall.bat` 或在软件「设置 → 软件更新 → 更改位置」中一键迁移。
 
 ---
 

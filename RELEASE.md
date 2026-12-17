@@ -92,8 +92,9 @@ dotnet vpk download github --repoUrl https://github.com/hhgz039/Watchi-M --outpu
 | `releases.win.json` | **必传** | Velopack 更新索引，必须与它引用的 full / delta `.nupkg` 一起上传。 |
 | `WatchiM-<ver>-full.nupkg` | **必传** | 当前版本完整更新包；若仍保留在 `releases.win.json` 的历史基线条目中也需保持可访问。 |
 | `WatchiM-<ver>-delta.nupkg` | **条件必传** | 仅在本次生成并被 `releases.win.json` 引用时上传。 |
-| `WatchiM-win-Setup.exe` | **推荐用户首选** | 普通 Windows 用户下载安装入口，支持自动更新与快捷方式创建。 |
+| `WatchiM-win-Setup.exe` | **推荐用户首选** | 普通 Windows 用户下载安装入口，支持自动更新与快捷方式创建（支持 `--installto "<目录>"`）。 |
 | `WatchiM-win-Portable.zip` | **推荐保留** | Velopack 生成的便携版压缩包，请明确标注为“便携版”。 |
+| `WatchiM-CustomInstall.bat` | 可选引导 | 与 `WatchiM-win-Setup.exe` 放在同一文件夹后双击即可弹出目录选择器，调用 `--installto` 安装到自定义盘符/目录。 |
 | `assets.win.json` | 可选 | 仅在使用 Velopack CLI / Flow 部署命令时需要；手动上传 GitHub Release 并非硬性必需。 |
 | `RELEASES` | 仅兼容用 | 仅在需要兼容旧版 Squirrel 客户端时处理。**旧版普通 ZIP 用户不属于 Squirrel 用户**。 |
 
@@ -105,6 +106,10 @@ dotnet vpk download github --repoUrl https://github.com/hhgz039/Watchi-M --outpu
 - **Velopack 新版 `Portable.zip`**：内置 `.portable` 标记、`Update.exe`、`current\Watchi M.exe` 与 `current\sq.version`。
   - 本机隔离目录实测：使用 `Update.exe apply --silent --norestart` 可从 `1.3.0` 成功升级至 `1.3.1`，升级后 `.portable` 标记保留、`current\sq.version` 更新为 `1.3.1`、`Watchi M.exe` / `Watchi M.dll` / `Velopack.dll` / `Assets\watchi_m.ico` 的 SHA256 与原始 `1.3.1` 完全一致，且日志明确记录 `Skipping uninstall entry for portable app.`。
   - 注意：实际使用中若将便携版解压至无写入权限目录（如 `Program Files`），将无法原地自更新。
+- **自定义安装位置（安装前 + 软件内迁移）**：
+  - **安装前**：将 `WatchiM-CustomInstall.bat` 与 `WatchiM-win-Setup.exe` 放在同一文件夹双击运行（或命令行运行 `WatchiM-win-Setup.exe --installto "D:\Apps\WatchiM"`）。
+  - **安装后**：在软件「设置 → 软件更新」的「安装位置」一行点击「更改位置」，可选择新文件夹自动迁移安装目录、重写桌面/开始菜单快捷方式与控制面板卸载项，并自动重启清理原目录。
+  - 注：若通过 `Setup.exe` 自定义安装到了非默认目录，后续仍可能保留首次写入时的 `%LocalAppData%\WatchiM` 空日志目录或转用新目录之外的独立 `%LocalAppData%\WatchiM` 日志目录，不影响 `%AppData%\Watchi M` 用户配置与歌单。
 
 ---
 
