@@ -69,6 +69,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLibrarySettingsTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsPlayerSettingsTabSelected))]
+    [NotifyPropertyChangedFor(nameof(IsSoftwareSettingsTabSelected))]
     private int _activeSettingsTab;
 
     [ObservableProperty]
@@ -81,6 +82,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
 
     public bool IsLibrarySettingsTabSelected => ActiveSettingsTab == 0;
     public bool IsPlayerSettingsTabSelected => ActiveSettingsTab == 1;
+    public bool IsSoftwareSettingsTabSelected => ActiveSettingsTab == 2;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HeaderTitle))]
@@ -244,11 +246,14 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
                         {
                             if (displayedSet.Add(s))
                             {
-                                DisplayedSongs.Add(s);
                                 added.Add(s);
                             }
                         }
-                        AppendSongsToDisplayedRows(added);
+                        if (added.Count > 0)
+                        {
+                            DisplayedSongs.AddRange(added);
+                            AppendSongsToDisplayedRows(added);
+                        }
                         OnPropertyChanged(nameof(SongCountText));
                     }, System.Windows.Threading.DispatcherPriority.Background);
                 }
@@ -377,7 +382,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     {
         if (int.TryParse(indexStr, out int tab))
         {
-            ActiveSettingsTab = tab == 1 ? 1 : 0;
+            ActiveSettingsTab = Math.Clamp(tab, 0, 2);
         }
     }
 
@@ -438,10 +443,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
                         ScanStatusText = $"正在读取封面与曲目信息... 已扫描 {totalCount} 首";
                         if (ActiveSegment == LibrarySegment.All && string.IsNullOrWhiteSpace(SearchQuery))
                         {
-                            foreach (LibrarySong s in batch)
-                            {
-                                DisplayedSongs.Add(s);
-                            }
+                            DisplayedSongs.AddRange(batch);
                             AppendSongsToDisplayedRows(batch);
                             OnPropertyChanged(nameof(SongCountText));
                         }
@@ -667,21 +669,22 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         string query = SearchQuery.Trim();
         IEnumerable<LibrarySong> all = _libraryService.Data.Songs;
 
-        // Rebuild Artists using single-Reset batch update
+        // Rebuild Artists using single-Reset batch update (filter before sorting each group).
         var artists = all
             .GroupBy(s => s.DisplayArtist, StringComparer.OrdinalIgnoreCase)
+            .Where(g => string.IsNullOrEmpty(query) || g.Key.Contains(query, StringComparison.OrdinalIgnoreCase))
             .Select(g =>
             {
                 var songs = SortSongs(g).ToList();
+                string? coverPath = songs.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s.CoverCachePath))?.CoverCachePath;
                 return new ArtistGroup
                 {
                     Name = g.Key,
                     SongCount = songs.Count,
-                    CoverThumbnail = songs.FirstOrDefault(s => s.CoverThumbnail != null)?.CoverThumbnail,
+                    CoverCachePath = coverPath,
                     Songs = songs
                 };
             })
-            .Where(a => string.IsNullOrEmpty(query) || a.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(a => a.SongCount)
             .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -700,19 +703,26 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
             .GroupBy(s => s.DisplayAlbum, StringComparer.OrdinalIgnoreCase)
             .Select(g =>
             {
+                if (!string.IsNullOrEmpty(query) &&
+                    !g.Key.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !g.Any(s => s.DisplayArtist.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return null;
+                }
+
                 var songs = SortSongs(g).ToList();
+                string? coverPath = songs.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s.CoverCachePath))?.CoverCachePath;
                 return new AlbumGroup
                 {
                     AlbumName = g.Key,
                     ArtistName = songs[0].DisplayArtist,
                     SongCount = songs.Count,
-                    CoverThumbnail = songs.FirstOrDefault(s => s.CoverThumbnail != null)?.CoverThumbnail,
+                    CoverCachePath = coverPath,
                     Songs = songs
                 };
             })
-            .Where(al => string.IsNullOrEmpty(query) ||
-                         al.AlbumName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                         al.ArtistName.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Where(al => al != null)
+            .Select(al => al!)
             .OrderByDescending(al => al.SongCount)
             .ThenBy(al => al.AlbumName, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -837,14 +847,19 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
             i = 1;
         }
 
+        if (i >= songs.Count)
+            return;
+
+        var rows = new List<SongRowPair>((songs.Count - i + 1) / 2);
         for (; i < songs.Count; i += 2)
         {
-            DisplayedSongRows.Add(new SongRowPair
+            rows.Add(new SongRowPair
             {
                 Left = songs[i],
                 Right = i + 1 < songs.Count ? songs[i + 1] : null
             });
         }
+        DisplayedSongRows.AddRange(rows);
     }
 
     private IEnumerable<LibrarySong> ResolvePlaylistSongs(CustomPlaylist playlist)

@@ -1,4 +1,6 @@
 using System.Windows.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using WatchiM.Services;
 
 namespace WatchiM.Models;
 
@@ -25,11 +27,36 @@ public enum LibraryLayoutMode
 /// <summary>
 /// Grouped artist summary for the Artists view.
 /// </summary>
-public sealed class ArtistGroup
+public sealed class ArtistGroup : ObservableObject
 {
+    private ImageSource? _coverThumbnail;
+    private int _coverLoadState;
+
     public required string Name { get; init; }
     public int SongCount { get; init; }
-    public ImageSource? CoverThumbnail { get; init; }
+    public string? CoverCachePath { get; init; }
+
+    public ImageSource? CoverThumbnail
+    {
+        get => MetadataService.GetOrRequestLazyThumbnail(
+            CoverCachePath,
+            ref _coverThumbnail,
+            ref _coverLoadState,
+            loaded =>
+            {
+                Volatile.Write(ref _coverLoadState, 2);
+                if (loaded != null)
+                {
+                    CoverThumbnail = loaded;
+                }
+            });
+        private set
+        {
+            Volatile.Write(ref _coverLoadState, value != null ? 2 : 0);
+            SetProperty(ref _coverThumbnail, value);
+        }
+    }
+
     public required IReadOnlyList<LibrarySong> Songs { get; init; }
     public string Subtitle => $"{SongCount} 首";
 }
@@ -37,12 +64,37 @@ public sealed class ArtistGroup
 /// <summary>
 /// Grouped album card model for the iOS Liquid Glass Albums grid.
 /// </summary>
-public sealed class AlbumGroup
+public sealed class AlbumGroup : ObservableObject
 {
+    private ImageSource? _coverThumbnail;
+    private int _coverLoadState;
+
     public required string AlbumName { get; init; }
     public required string ArtistName { get; init; }
     public int SongCount { get; init; }
-    public ImageSource? CoverThumbnail { get; init; }
+    public string? CoverCachePath { get; init; }
+
+    public ImageSource? CoverThumbnail
+    {
+        get => MetadataService.GetOrRequestLazyThumbnail(
+            CoverCachePath,
+            ref _coverThumbnail,
+            ref _coverLoadState,
+            loaded =>
+            {
+                Volatile.Write(ref _coverLoadState, 2);
+                if (loaded != null)
+                {
+                    CoverThumbnail = loaded;
+                }
+            });
+        private set
+        {
+            Volatile.Write(ref _coverLoadState, value != null ? 2 : 0);
+            SetProperty(ref _coverThumbnail, value);
+        }
+    }
+
     public required IReadOnlyList<LibrarySong> Songs { get; init; }
     public string MetaText => $"{ArtistName} · {SongCount} 首";
 }

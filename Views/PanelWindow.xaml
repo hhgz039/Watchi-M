@@ -46,6 +46,15 @@
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="IntEqualsThreeVisibility" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SelectedTabIndex}" Value="3">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="TabZeroCheckedConverterStyle" TargetType="RadioButton" BasedOn="{StaticResource PanelTabButtonStyle}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding SelectedTabIndex}" Value="0">
@@ -65,6 +74,14 @@
         <Style x:Key="TabTwoCheckedConverterStyle" TargetType="RadioButton" BasedOn="{StaticResource PanelTabButtonStyle}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding SelectedTabIndex}" Value="2">
+                    <Setter Property="IsChecked" Value="True" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TabThreeCheckedConverterStyle" TargetType="RadioButton" BasedOn="{StaticResource PanelTabButtonStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SelectedTabIndex}" Value="3">
                     <Setter Property="IsChecked" Value="True" />
                 </DataTrigger>
             </Style.Triggers>
@@ -130,16 +147,22 @@
                                      CommandParameter="0" />
                         <RadioButton Content="音效与输出"
                                      GroupName="PanelTabs"
-                                     Margin="8,0,0,0"
+                                     Margin="6,0,0,0"
                                      Style="{StaticResource TabOneCheckedConverterStyle}"
                                      Command="{Binding SelectTabCommand}"
                                      CommandParameter="1" />
                         <RadioButton Content="播放器设置"
                                      GroupName="PanelTabs"
-                                     Margin="8,0,0,0"
+                                     Margin="6,0,0,0"
                                      Style="{StaticResource TabTwoCheckedConverterStyle}"
                                      Command="{Binding SelectTabCommand}"
                                      CommandParameter="2" />
+                        <RadioButton Content="软件设置"
+                                     GroupName="PanelTabs"
+                                     Margin="6,0,0,0"
+                                     Style="{StaticResource TabThreeCheckedConverterStyle}"
+                                     Command="{Binding SelectTabCommand}"
+                                     CommandParameter="3" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -693,9 +716,14 @@
                                 </CheckBox>
                             </StackPanel>
                         </Border>
+                    </StackPanel>
+                </ScrollViewer>
 
-                        <!-- Card 3: Shader / GPU Hardware Acceleration -->
-                        <Border Margin="0,12,0,0" CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,14">
+                <!-- TAB 4: Software Settings (Shader/GPU Acceleration & Software Updates) -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Style="{StaticResource IntEqualsThreeVisibility}">
+                    <StackPanel Margin="0,0,8,0">
+                        <!-- Card 1: Shader / GPU Hardware Acceleration -->
+                        <Border CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,14">
                             <StackPanel>
                                 <CheckBox HorizontalAlignment="Left" IsChecked="{Binding Player.IsShaderAccelerationEnabled, Mode=TwoWay}" Style="{StaticResource GlowSwitchStyle}" ToolTip="开启后使用显卡硬件着色与加速；关闭则彻底停用显卡加速（仅 CPU 软件渲染，0 显卡占用）">
                                     <TextBlock Text="着色器显卡加速" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />

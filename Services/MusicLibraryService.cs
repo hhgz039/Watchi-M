@@ -14,6 +14,9 @@ namespace WatchiM.Services;
 /// </summary>
 public sealed class MusicLibraryService
 {
+    private const int LibraryChannelCapacity = 256;
+    private const int MaxBatchSize = 128;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -27,8 +30,14 @@ public sealed class MusicLibraryService
     private readonly string _coverCacheDir;
     private readonly SemaphoreSlim _saveLock = new(1, 1);
     private readonly object _dataMutationLock = new();
+    private readonly object _pendingSaveLock = new();
     private readonly HashSet<string> _pendingRemovalsDuringHydration = new(StringComparer.OrdinalIgnoreCase);
     private Task? _hydrationTask;
+    private Task _activeSaveTask = Task.CompletedTask;
+    private long _dataVersion;
+    private long _lastSavedDataVersion;
+    private long _saveRequestVersion;
+    private long _lastSavedRequestVersion;
     private volatile bool _isHydrating;
 
     public string? LastLoadWarning { get; private set; }
@@ -215,13 +224,15 @@ public sealed class MusicLibraryService
             if (loaded.Songs.Count == 0)
                 return;
 
-            var rawSongs = loaded.Songs.ToList();
-            var validatedChannel = Channel.CreateUnbounded<LibrarySong>(new UnboundedChannelOptions
+            LibrarySong[] rawSongs = loaded.Songs.ToArray();
+            var validatedChannel = Channel.CreateBounded<LibrarySong>(new BoundedChannelOptions(LibraryChannelCapacity)
             {
                 SingleReader = true,
-                SingleWriter = false
+                SingleWriter = false,
+                FullMode = BoundedChannelFullMode.Wait
             });
-            var validSongsBag = new System.Collections.Concurrent.ConcurrentBag<LibrarySong>();
+            using var producerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            int updatedDuringHydration = 0;
 
             Task producer = Task.Run(async () =>
             {
@@ -230,25 +241,26 @@ public sealed class MusicLibraryService
                     var parallelOptions = new ParallelOptions
                     {
                         MaxDegreeOfParallelism = ShaderAccelerationService.Instance.RecommendedBackgroundParallelism,
-                        CancellationToken = cancellationToken
+                        CancellationToken = producerCts.Token
                     };
 
                     await Parallel.ForEachAsync(
-                        rawSongs.Select((song, idx) => (song, idx)),
+                        Enumerable.Range(0, rawSongs.Length),
                         parallelOptions,
-                        async (entry, ct) =>
+                        async (idx, ct) =>
                         {
                             if (ShaderAccelerationService.Instance.IsUserInteractionActive)
                             {
                                 await Task.Delay(20, ct).ConfigureAwait(false);
                             }
-                            LibrarySong song = entry.song;
+                            LibrarySong song = rawSongs[idx];
                             if (!TryNormalizePath(song.FilePath, out string fullPath) || !File.Exists(fullPath))
                                 return;
 
-                            if (song.CustomOrder == 0 && entry.idx > 0)
+                            if (song.CustomOrder == 0 && idx > 0)
                             {
-                                song.CustomOrder = entry.idx;
+                                song.CustomOrder = idx;
+                                Volatile.Write(ref updatedDuringHydration, 1);
                             }
 
                             if (song.FileSizeBytes <= 0 || song.AddedAtUtc == default)
@@ -256,12 +268,24 @@ public sealed class MusicLibraryService
                                 try
                                 {
                                     var fi = new FileInfo(fullPath);
-                                    if (song.FileSizeBytes <= 0) song.FileSizeBytes = fi.Length;
-                                    if (song.AddedAtUtc == default) song.AddedAtUtc = fi.CreationTimeUtc;
+                                    if (song.FileSizeBytes <= 0)
+                                    {
+                                        song.FileSizeBytes = fi.Length;
+                                        Volatile.Write(ref updatedDuringHydration, 1);
+                                    }
+                                    if (song.AddedAtUtc == default)
+                                    {
+                                        song.AddedAtUtc = fi.CreationTimeUtc;
+                                        Volatile.Write(ref updatedDuringHydration, 1);
+                                    }
                                 }
                                 catch
                                 {
-                                    if (song.AddedAtUtc == default) song.AddedAtUtc = DateTime.UtcNow;
+                                    if (song.AddedAtUtc == default)
+                                    {
+                                        song.AddedAtUtc = DateTime.UtcNow;
+                                        Volatile.Write(ref updatedDuringHydration, 1);
+                                    }
                                 }
                             }
 
@@ -274,11 +298,10 @@ public sealed class MusicLibraryService
                                 if (File.Exists(hdCandidate))
                                 {
                                     song.CoverCachePath = hdCandidate;
+                                    Volatile.Write(ref updatedDuringHydration, 1);
                                 }
                             }
 
-                            song.CoverThumbnail = MetadataService.LoadThumbnail(song.CoverCachePath);
-                            validSongsBag.Add(song);
                             await validatedChannel.Writer.WriteAsync(song, ct).ConfigureAwait(false);
                         }).ConfigureAwait(false);
                 }
@@ -292,19 +315,48 @@ public sealed class MusicLibraryService
                 }
             }, CancellationToken.None);
 
-            await DrainChannelIn50MsBatchesAsync(
-                validatedChannel.Reader,
-                onBatchReady,
-                cancellationToken).ConfigureAwait(false);
+            var hydratedSongs = new List<LibrarySong>(Math.Min(rawSongs.Length, 256));
+            try
+            {
+                await DrainChannelIn50MsBatchesAsync(
+                    validatedChannel.Reader,
+                    batch =>
+                    {
+                        hydratedSongs.AddRange(batch);
+                        onBatchReady(batch);
+                    },
+                    producerCts,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (!validatedChannel.Reader.Completion.IsCompleted)
+                {
+                    try { producerCts.Cancel(); } catch (ObjectDisposedException) { }
+                }
 
-            try { await producer.ConfigureAwait(false); } catch (OperationCanceledException) { }
+                try { await producer.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            }
 
             lock (_dataMutationLock)
             {
-                loaded.Songs = validSongsBag
-                    .Where(s => !_pendingRemovalsDuringHydration.Contains(s.NormalizedPath))
-                    .OrderBy(s => s.CustomOrder)
-                    .ToList();
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    loaded.Songs = hydratedSongs
+                        .Where(s => !_pendingRemovalsDuringHydration.Contains(s.NormalizedPath))
+                        .OrderBy(s => s.CustomOrder)
+                        .ToList();
+                    if (loaded.Songs.Count != rawSongs.Length || Volatile.Read(ref updatedDuringHydration) != 0)
+                    {
+                        Interlocked.Increment(ref _dataVersion);
+                    }
+                }
+                else if (_pendingRemovalsDuringHydration.Count > 0)
+                {
+                    loaded.Songs.RemoveAll(s => _pendingRemovalsDuringHydration.Contains(s.NormalizedPath));
+                    Interlocked.Increment(ref _dataVersion);
+                }
+
                 _pendingRemovalsDuringHydration.Clear();
             }
         }
@@ -321,18 +373,65 @@ public sealed class MusicLibraryService
             TaskContinuationOptions.OnlyOnFaulted);
     }
 
-    public async Task SaveAsync()
+    public Task SaveAsync()
     {
-        string snapshotJson;
+        long requestedVersion = Interlocked.Increment(ref _saveRequestVersion);
+        Task saveTask = Task.Run(() => SaveCoreAsync(requestedVersion));
+        lock (_pendingSaveLock)
+        {
+            _activeSaveTask = saveTask;
+        }
+        return saveTask;
+    }
+
+    /// <summary>
+    /// Waits for any in-flight or pending dirty library save on application shutdown without blocking indefinitely.
+    /// </summary>
+    public bool FlushOnShutdown(TimeSpan timeout)
+    {
+        Task? inFlightTask;
+        lock (_pendingSaveLock)
+        {
+            inFlightTask = _activeSaveTask;
+        }
+
+        bool hasInFlightSave = inFlightTask != null && !inFlightTask.IsCompleted;
+        bool hasUnsavedMutations = Interlocked.Read(ref _dataVersion) > Interlocked.Read(ref _lastSavedDataVersion);
+        if (!hasInFlightSave && !hasUnsavedMutations)
+            return true;
+
+        Task waitTask = hasUnsavedMutations ? SaveAsync() : inFlightTask!;
         try
         {
+            return waitTask.Wait(timeout);
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"[MusicLibraryService] Shutdown flush failed: {ex.GetBaseException().Message}");
+            return true;
+        }
+    }
+
+    private async Task SaveCoreAsync(long _requestedVersion)
+    {
+        await _saveLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            long latestRequested = Interlocked.Read(ref _saveRequestVersion);
+            if (Interlocked.Read(ref _lastSavedRequestVersion) >= latestRequested)
+                return;
+
             LibraryData snapshot;
+            long coveredRequestVersion;
+            long coveredDataVersion;
             lock (_dataMutationLock)
             {
+                coveredRequestVersion = Interlocked.Read(ref _saveRequestVersion);
+                coveredDataVersion = Interlocked.Read(ref _dataVersion);
                 snapshot = new LibraryData
                 {
                     Folders = Data.Folders.ToList(),
-                    Songs = Data.Songs.ToList(),
+                    Songs = Data.Songs.Select(CloneSongForSerialization).ToList(),
                     Playlists = Data.Playlists.Select(p => new CustomPlaylist
                     {
                         Id = p.Id,
@@ -341,35 +440,66 @@ public sealed class MusicLibraryService
                     }).ToList()
                 };
             }
-            snapshotJson = JsonSerializer.Serialize(snapshot, JsonOptions);
-        }
-        catch (Exception ex)
-        {
-            Trace.WriteLine($"[MusicLibraryService] Serialize failed: {ex.Message}");
-            return;
-        }
 
-        await _saveLock.WaitAsync().ConfigureAwait(false);
-        try
-        {
             Directory.CreateDirectory(_rootDir);
             string tmp = _libraryPath + ".tmp";
-            await File.WriteAllTextAsync(tmp, snapshotJson).ConfigureAwait(false);
+            await using (var fs = new FileStream(
+                tmp,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 65536,
+                useAsync: true))
+            {
+                await JsonSerializer.SerializeAsync(fs, snapshot, JsonOptions).ConfigureAwait(false);
+                await fs.FlushAsync().ConfigureAwait(false);
+            }
+
             if (File.Exists(_libraryPath))
             {
                 File.Copy(_libraryPath, _backupPath, overwrite: true);
             }
             File.Move(tmp, _libraryPath, overwrite: true);
+
+            UpdateMaxMonotonic(ref _lastSavedRequestVersion, coveredRequestVersion);
+            UpdateMaxMonotonic(ref _lastSavedDataVersion, coveredDataVersion);
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[MusicLibraryService] Write failed: {ex.Message}");
+            Trace.WriteLine($"[MusicLibraryService] Save failed: {ex.Message}");
         }
         finally
         {
             _saveLock.Release();
         }
     }
+
+    private static void UpdateMaxMonotonic(ref long target, long candidate)
+    {
+        while (true)
+        {
+            long current = Interlocked.Read(ref target);
+            if (current >= candidate)
+                return;
+
+            if (Interlocked.CompareExchange(ref target, candidate, current) == current)
+                return;
+        }
+    }
+
+    private static LibrarySong CloneSongForSerialization(LibrarySong song) => new()
+    {
+        FilePath = song.FilePath,
+        Title = song.Title,
+        Artist = song.Artist,
+        Album = song.Album,
+        DurationSeconds = song.DurationSeconds,
+        FileSizeBytes = song.FileSizeBytes,
+        AddedAtUtc = song.AddedAtUtc,
+        CustomOrder = song.CustomOrder,
+        FormatTag = song.FormatTag,
+        CoverCachePath = song.CoverCachePath
+    };
 
     /// <summary>
     /// Upgrades legacy 96px cover caches to 320px HD thumbnails in parallel background threads.
@@ -407,7 +537,8 @@ public sealed class MusicLibraryService
             if (!string.IsNullOrWhiteSpace(hdPath))
             {
                 song.CoverCachePath = hdPath;
-                song.CoverThumbnail = MetadataService.LoadThumbnail(hdPath);
+                song.ResetCoverThumbnail();
+                Interlocked.Increment(ref _dataVersion);
                 Interlocked.Increment(ref upgradedCount);
             }
         }).ConfigureAwait(false);
@@ -444,6 +575,7 @@ public sealed class MusicLibraryService
         }
 
         var existingPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool foldersAdded = false;
         lock (_dataMutationLock)
         {
             foreach (string folder in targetFolders)
@@ -451,7 +583,13 @@ public sealed class MusicLibraryService
                 if (!Data.Folders.Contains(folder, StringComparer.OrdinalIgnoreCase))
                 {
                     Data.Folders.Add(folder);
+                    foldersAdded = true;
                 }
+            }
+
+            if (foldersAdded)
+            {
+                Interlocked.Increment(ref _dataVersion);
             }
 
             foreach (LibrarySong s in Data.Songs)
@@ -504,6 +642,7 @@ public sealed class MusicLibraryService
                 }
             }
 
+            existingPaths.Clear();
             found.Sort(StringComparer.OrdinalIgnoreCase);
             return found;
         }, cancellationToken).ConfigureAwait(false);
@@ -515,18 +654,23 @@ public sealed class MusicLibraryService
 
         if (pendingFiles.Count == 0)
         {
-            await SaveAsync().ConfigureAwait(false);
+            if (foldersAdded)
+            {
+                await SaveAsync().ConfigureAwait(false);
+            }
             return Array.Empty<LibrarySong>();
         }
 
-        var songChannel = Channel.CreateUnbounded<LibrarySong>(new UnboundedChannelOptions
+        var songChannel = Channel.CreateBounded<LibrarySong>(new BoundedChannelOptions(LibraryChannelCapacity)
         {
             SingleReader = true,
-            SingleWriter = false
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait
         });
 
+        using var producerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         int processedCount = 0;
-        var allAdded = new List<LibrarySong>(pendingFiles.Count);
+        var allAdded = new List<LibrarySong>(Math.Min(pendingFiles.Count, 256));
 
         Task producer = Task.Run(async () =>
         {
@@ -535,7 +679,7 @@ public sealed class MusicLibraryService
                 var parallelOptions = new ParallelOptions
                 {
                     MaxDegreeOfParallelism = ShaderAccelerationService.Instance.RecommendedBackgroundParallelism,
-                    CancellationToken = cancellationToken
+                    CancellationToken = producerCts.Token
                 };
 
                 await Parallel.ForEachAsync(pendingFiles, parallelOptions, async (file, ct) =>
@@ -558,18 +702,29 @@ public sealed class MusicLibraryService
             }
         }, CancellationToken.None);
 
-        await DrainChannelIn50MsBatchesAsync(
-            songChannel.Reader,
-            batch =>
+        try
+        {
+            await DrainChannelIn50MsBatchesAsync(
+                songChannel.Reader,
+                batch =>
+                {
+                    allAdded.AddRange(batch);
+                    processedCount += batch.Count;
+                    onBatchAdded?.Invoke(batch, processedCount);
+                    progress?.Report(processedCount);
+                },
+                producerCts,
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!songChannel.Reader.Completion.IsCompleted)
             {
-                allAdded.AddRange(batch);
-                processedCount += batch.Count;
-                onBatchAdded?.Invoke(batch, processedCount);
-                progress?.Report(processedCount);
-            },
-            cancellationToken).ConfigureAwait(false);
+                try { producerCts.Cancel(); } catch (ObjectDisposedException) { }
+            }
 
-        try { await producer.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            try { await producer.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        }
 
         if (allAdded.Count > 0)
         {
@@ -581,26 +736,66 @@ public sealed class MusicLibraryService
                     s.CustomOrder = nextOrder++;
                 }
                 Data.Songs.AddRange(allAdded);
+                Interlocked.Increment(ref _dataVersion);
             }
         }
 
-        await SaveAsync().ConfigureAwait(false);
+        if (foldersAdded || allAdded.Count > 0)
+        {
+            await SaveAsync().ConfigureAwait(false);
+        }
         return allAdded;
     }
 
     private static async Task DrainChannelIn50MsBatchesAsync<T>(
         ChannelReader<T> reader,
         Action<IReadOnlyList<T>> handleBatch,
+        CancellationTokenSource? producerCts,
         CancellationToken cancellationToken)
     {
-        var batchBuffer = new List<T>(64);
+        var batchBuffer = new List<T>(Math.Min(MaxBatchSize, 64));
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
 
-        while (!cancellationToken.IsCancellationRequested)
+        try
         {
-            while (reader.TryRead(out T? item))
+            while (!cancellationToken.IsCancellationRequested)
             {
-                batchBuffer.Add(item);
+                while (batchBuffer.Count < MaxBatchSize && reader.TryRead(out T? item))
+                {
+                    batchBuffer.Add(item);
+                }
+
+                if (batchBuffer.Count > 0)
+                {
+                    handleBatch(batchBuffer.ToArray());
+                    batchBuffer.Clear();
+                }
+
+                if (reader.Completion.IsCompleted && !reader.TryPeek(out _))
+                    break;
+
+                if (reader.TryPeek(out _))
+                    continue;
+
+                try
+                {
+                    if (!await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+                        break;
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+
+            while (reader.TryRead(out T? tailItem))
+            {
+                batchBuffer.Add(tailItem);
+                if (batchBuffer.Count >= MaxBatchSize)
+                {
+                    handleBatch(batchBuffer.ToArray());
+                    batchBuffer.Clear();
+                }
             }
 
             if (batchBuffer.Count > 0)
@@ -608,30 +803,14 @@ public sealed class MusicLibraryService
                 handleBatch(batchBuffer.ToArray());
                 batchBuffer.Clear();
             }
-
-            if (reader.Completion.IsCompleted)
-                break;
-
-            try
-            {
-                if (!await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
-                    break;
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
         }
-
-        while (reader.TryRead(out T? tailItem))
+        catch
         {
-            batchBuffer.Add(tailItem);
-        }
-
-        if (batchBuffer.Count > 0)
-        {
-            handleBatch(batchBuffer.ToArray());
-            batchBuffer.Clear();
+            if (producerCts != null && !reader.Completion.IsCompleted)
+            {
+                try { producerCts.Cancel(); } catch (ObjectDisposedException) { }
+            }
+            throw;
         }
     }
 
@@ -658,6 +837,7 @@ public sealed class MusicLibraryService
                 string item = activePlaylist.SongPaths[idx];
                 activePlaylist.SongPaths.RemoveAt(idx);
                 activePlaylist.SongPaths.Insert(target, item);
+                Interlocked.Increment(ref _dataVersion);
                 Save();
                 return;
             }
@@ -677,6 +857,7 @@ public sealed class MusicLibraryService
             {
                 ordered[i].CustomOrder = i;
             }
+            Interlocked.Increment(ref _dataVersion);
         }
         Save();
     }
@@ -701,6 +882,7 @@ public sealed class MusicLibraryService
                     p => TryNormalizePath(p, out string normalized) &&
                          string.Equals(normalized, full, StringComparison.OrdinalIgnoreCase));
             }
+            Interlocked.Increment(ref _dataVersion);
         }
         Save();
     }
@@ -714,6 +896,7 @@ public sealed class MusicLibraryService
         lock (_dataMutationLock)
         {
             Data.Playlists.Add(playlist);
+            Interlocked.Increment(ref _dataVersion);
         }
         Save();
         return playlist;
@@ -723,7 +906,10 @@ public sealed class MusicLibraryService
     {
         lock (_dataMutationLock)
         {
-            Data.Playlists.RemoveAll(p => p.Id == playlist.Id);
+            if (Data.Playlists.RemoveAll(p => p.Id == playlist.Id) > 0)
+            {
+                Interlocked.Increment(ref _dataVersion);
+            }
         }
         Save();
     }
@@ -743,6 +929,7 @@ public sealed class MusicLibraryService
             {
                 playlist.SongPaths.Add(full);
                 added = true;
+                Interlocked.Increment(ref _dataVersion);
             }
         }
         if (added)
@@ -757,13 +944,21 @@ public sealed class MusicLibraryService
         if (string.IsNullOrEmpty(full))
             return;
 
+        bool removed = false;
         lock (_dataMutationLock)
         {
-            playlist.SongPaths.RemoveAll(
+            removed = playlist.SongPaths.RemoveAll(
                 p => TryNormalizePath(p, out string normalized) &&
-                     string.Equals(normalized, full, StringComparison.OrdinalIgnoreCase));
+                     string.Equals(normalized, full, StringComparison.OrdinalIgnoreCase)) > 0;
+            if (removed)
+            {
+                Interlocked.Increment(ref _dataVersion);
+            }
         }
-        Save();
+        if (removed)
+        {
+            Save();
+        }
     }
 
     public sealed class LibraryData

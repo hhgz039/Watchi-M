@@ -29,6 +29,7 @@ public sealed class AudioEngine : IDisposable
     private int _activeActualRate;
     private int _activeActualBits;
     private long _prepareEpoch;
+    private long _loadRequestVersion;
 
     private string? _currentFilePath;
     private string? _selectedDeviceId;
@@ -118,6 +119,8 @@ public sealed class AudioEngine : IDisposable
     public bool IsPlaying => _isPlayingCached;
 
     public bool IsLoaded => _isLoadedCached;
+
+    public string? CurrentFilePath => Volatile.Read(ref _currentFilePath);
 
     public TimeSpan CurrentTime
     {
@@ -430,35 +433,83 @@ public sealed class AudioEngine : IDisposable
         _equalizer?.UpdateBandGain(bandIndex, clamped);
     }
 
-    public Task LoadAndPlayAsync(string filePath, bool autoPlay = true, int knownSampleRate = 0, int knownBitsPerSample = 0)
+    public Task<bool> LoadAndPlayAsync(
+        string filePath,
+        bool autoPlay = true,
+        int knownSampleRate = 0,
+        int knownBitsPerSample = 0,
+        CancellationToken cancellationToken = default)
     {
-        if (_disposed)
-            return Task.CompletedTask;
+        if (_disposed || cancellationToken.IsCancellationRequested || string.IsNullOrWhiteSpace(filePath))
+            return Task.FromResult(false);
 
-        Interlocked.Increment(ref _prepareEpoch);
-        return Task.Run(() => LoadAndPlay(filePath, autoPlay, knownSampleRate, knownBitsPerSample));
+        return Task.Run(() => LoadAndPlay(filePath, autoPlay, knownSampleRate, knownBitsPerSample, cancellationToken), cancellationToken);
     }
 
-    public void LoadAndPlay(string filePath, bool autoPlay = true, int knownSampleRate = 0, int knownBitsPerSample = 0)
+    public bool LoadAndPlay(
+        string filePath,
+        bool autoPlay = true,
+        int knownSampleRate = 0,
+        int knownBitsPerSample = 0,
+        CancellationToken cancellationToken = default)
     {
-        if (_disposed)
-            return;
+        if (_disposed || cancellationToken.IsCancellationRequested || string.IsNullOrWhiteSpace(filePath))
+            return false;
 
+        long requestVersion = Interlocked.Increment(ref _loadRequestVersion);
         Interlocked.Increment(ref _prepareEpoch);
+
+        bool succeeded = false;
         RunOnMta(() =>
         {
+            if (_disposed || cancellationToken.IsCancellationRequested || requestVersion != Interlocked.Read(ref _loadRequestVersion))
+                return;
+
+            DecodedAudioStream? decoded = null;
+            try
+            {
+                // Decode off _syncLock so rapid track switches drop stale opens without interrupting active playback.
+                decoded = AudioDecoderFactory.Open(filePath, knownSampleRate, knownBitsPerSample);
+            }
+            catch (Exception ex)
+            {
+                if (_disposed || cancellationToken.IsCancellationRequested || requestVersion != Interlocked.Read(ref _loadRequestVersion))
+                    return;
+
+                StatusMessageRaised?.Invoke(this, $"无法打开或播放该音频：{ex.Message}");
+                return;
+            }
+
+            if (_disposed || cancellationToken.IsCancellationRequested || requestVersion != Interlocked.Read(ref _loadRequestVersion))
+            {
+                try { decoded.Dispose(); } catch { }
+                return;
+            }
+
             lock (_syncLock)
             {
-                if (_disposed)
+                if (_disposed || cancellationToken.IsCancellationRequested || requestVersion != Interlocked.Read(ref _loadRequestVersion))
+                {
+                    try { decoded.Dispose(); } catch { }
                     return;
+                }
 
                 ReleaseOutputAndStreamLocked();
                 _currentFilePath = filePath;
                 _cachedSourceSampleRate = knownSampleRate;
                 _cachedSourceBitsPerSample = knownBitsPerSample;
-                InitializePipelineLocked(filePath, TimeSpan.Zero, autoPlay, knownSampleRate, knownBitsPerSample);
+                succeeded = InitializePipelineWithDecodedLocked(
+                    decoded,
+                    filePath,
+                    TimeSpan.Zero,
+                    autoPlay,
+                    knownSampleRate,
+                    knownBitsPerSample,
+                    () => _disposed || cancellationToken.IsCancellationRequested || requestVersion != Interlocked.Read(ref _loadRequestVersion));
             }
         });
+
+        return succeeded;
     }
 
     /// <summary>
@@ -557,6 +608,7 @@ public sealed class AudioEngine : IDisposable
         if (_disposed)
             return;
 
+        Interlocked.Increment(ref _loadRequestVersion);
         Interlocked.Increment(ref _prepareEpoch);
         RunOnMta(() =>
         {
@@ -801,6 +853,7 @@ public sealed class AudioEngine : IDisposable
 
     public void StopAndUnload()
     {
+        Interlocked.Increment(ref _loadRequestVersion);
         RunOnMta(() =>
         {
             lock (_syncLock)
@@ -864,13 +917,43 @@ public sealed class AudioEngine : IDisposable
             return;
 
         DecodedAudioStream? decoded = null;
-        MMDevice? device = null;
         try
         {
             decoded = AudioDecoderFactory.Open(filePath, knownSampleRate, knownBitsPerSample);
-            if (_disposed)
-                return;
+        }
+        catch (Exception ex)
+        {
+            ReleaseOutputAndStreamLocked();
+            _currentFilePath = null;
+            _isExclusiveActuallyActive = false;
+            _isPlayingCached = false;
+            PublishStatusLocked(null, null);
+            PlaybackStateChanged?.Invoke(this, false);
+            StatusMessageRaised?.Invoke(this, $"无法打开或播放该音频：{ex.Message}");
+            return;
+        }
 
+        _ = InitializePipelineWithDecodedLocked(decoded, filePath, startPosition, autoPlay, knownSampleRate, knownBitsPerSample);
+    }
+
+    private bool InitializePipelineWithDecodedLocked(
+        DecodedAudioStream? decoded,
+        string filePath,
+        TimeSpan startPosition,
+        bool autoPlay,
+        int knownSampleRate = 0,
+        int knownBitsPerSample = 0,
+        Func<bool>? shouldAbort = null)
+    {
+        if (_disposed || decoded == null || shouldAbort?.Invoke() == true)
+        {
+            try { decoded?.Dispose(); } catch { }
+            return false;
+        }
+
+        MMDevice? device = null;
+        try
+        {
             TimeSpan total = TimeSpan.Zero;
             try { total = decoded.Reader.TotalTime; } catch { }
             _cachedTotalTime = total;
@@ -914,6 +997,13 @@ public sealed class AudioEngine : IDisposable
             _softLimiter = limiter;
             _volumeProvider = volume;
 
+            if (shouldAbort?.Invoke() == true)
+            {
+                ReleaseOutputAndStreamLocked();
+                _currentFilePath = null;
+                return false;
+            }
+
             device = WasapiDeviceEnumerator.ResolveDevice(_selectedDeviceId);
             if (device == null)
             {
@@ -922,13 +1012,14 @@ public sealed class AudioEngine : IDisposable
                 PublishStatusLocked(null, null);
                 StatusMessageRaised?.Invoke(this, "未检测到可用的音频输出设备。");
                 PlaybackStateChanged?.Invoke(this, false);
-                return;
+                return false;
             }
 
-            if (_disposed)
+            if (_disposed || shouldAbort?.Invoke() == true)
             {
                 ReleaseOutputAndStreamLocked();
-                return;
+                _currentFilePath = null;
+                return false;
             }
 
             (WasapiPlayer output, bool exclusiveActive, int actualRate, int actualBits) =
@@ -941,6 +1032,15 @@ public sealed class AudioEngine : IDisposable
             _activeActualRate = actualRate;
             _activeActualBits = actualBits;
             _isExclusiveActuallyActive = exclusiveActive;
+
+            if (_disposed || shouldAbort?.Invoke() == true)
+            {
+                ReleaseOutputAndStreamLocked();
+                _currentFilePath = null;
+                _isExclusiveActuallyActive = false;
+                return false;
+            }
+
             _isLoadedCached = true;
 
             long hwBytesPerSec = output.OutputWaveFormat?.AverageBytesPerSecond ?? 0;
@@ -964,6 +1064,8 @@ public sealed class AudioEngine : IDisposable
                 _isPlayingCached = false;
                 PlaybackStateChanged?.Invoke(this, false);
             }
+
+            return true;
         }
         catch (Exception ex)
         {
@@ -975,6 +1077,7 @@ public sealed class AudioEngine : IDisposable
             PublishStatusLocked(null, null);
             PlaybackStateChanged?.Invoke(this, false);
             StatusMessageRaised?.Invoke(this, $"无法打开或播放该音频：{ex.Message}");
+            return false;
         }
         finally
         {
@@ -1456,6 +1559,7 @@ public sealed class AudioEngine : IDisposable
             return;
 
         _disposed = true;
+        Interlocked.Increment(ref _loadRequestVersion);
         Interlocked.Exchange(ref _latestQueuedSeekTicks, -1);
 
         try

@@ -337,7 +337,7 @@ public partial class App : Application
         e.Cancel = false;
         _isShuttingDown = true;
         _mainWindow?.AllowShutdownClose();
-        SaveSettingsAndDispose();
+        SaveSettingsAndDispose(librarySaveTimeout: TimeSpan.FromSeconds(3));
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -546,7 +546,7 @@ public partial class App : Application
         }
     }
 
-    private void SaveSettingsAndDispose(bool disposeUpdateService = true)
+    private void SaveSettingsAndDispose(bool disposeUpdateService = true, TimeSpan? librarySaveTimeout = null)
     {
         if (_hasDisposed)
             return;
@@ -592,7 +592,23 @@ public partial class App : Application
             LogDiagnostic("SaveSettingsOnShutdown", ex);
         }
 
-        try { _musicLibraryService?.SaveAsync().Wait(500); } catch (Exception ex) { LogDiagnostic("SaveLibraryOnShutdown", ex); }
+        try
+        {
+            if (_musicLibraryService != null)
+            {
+                TimeSpan timeout = librarySaveTimeout ?? TimeSpan.FromSeconds(6);
+                if (!_musicLibraryService.FlushOnShutdown(timeout))
+                {
+                    LogDiagnostic(
+                        "SaveLibraryOnShutdown",
+                        new TimeoutException($"Library save timed out after {timeout.TotalSeconds:0.#}s during shutdown."));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogDiagnostic("SaveLibraryOnShutdown", ex);
+        }
         try { _libraryViewModel?.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposeLibraryViewModel", ex); }
         try { _mainViewModel?.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposeMainViewModel", ex); }
         try { _panelViewModel?.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposePanelViewModel", ex); }

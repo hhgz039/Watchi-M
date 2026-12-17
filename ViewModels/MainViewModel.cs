@@ -41,6 +41,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _prepareAttemptedForCurrentTrack;
     private long _nextPrepareTokenSeed;
     private long _lastProgressTickStamp;
+    private long _playArrivalOrder;
+    private long _latestCommittedArrivalOrder;
+    private int _activeTrackSwitchCount;
     private volatile bool _disposed;
 
     [ObservableProperty]
@@ -896,8 +899,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task ImportAndPlayPathsAsync(IReadOnlyList<string> pathList, bool autoPlay = true)
     {
-        string? droppedLrc = pathList.FirstOrDefault(
-            p => Path.GetExtension(p).Equals(".lrc", StringComparison.OrdinalIgnoreCase) && File.Exists(p));
+        string? droppedLrc = await Task.Run(() => pathList.FirstOrDefault(
+            p => Path.GetExtension(p).Equals(".lrc", StringComparison.OrdinalIgnoreCase) && File.Exists(p)));
         if (droppedLrc != null)
         {
             await LoadLrcFromFileAsync(droppedLrc);
@@ -1005,25 +1008,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (_disposed)
             return;
 
-        CancellationToken ct = ReplaceTrackSwitchCts();
-        InvalidateNextTrackPreparation();
+        long arrivalOrder = Interlocked.Increment(ref _playArrivalOrder);
         Dispatcher uiDispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
-
-        _playlistService.SetCurrentTrack(track);
-        CurrentTrack = track;
-        DurationTime = track.Duration;
-        DurationSeconds = Math.Max(1.0, track.Duration.TotalSeconds);
-        SetDisplayedPosition(TimeSpan.Zero, 0, updateTime: true, updateSlider: true);
 
         try
         {
-            bool exists = await Task.Run(() => File.Exists(track.FilePath), ct).ConfigureAwait(false);
-            if (ct.IsCancellationRequested || _disposed)
+            bool exists = await Task.Run(
+                () => !string.IsNullOrWhiteSpace(track.FilePath) && File.Exists(track.FilePath))
+                .ConfigureAwait(false);
+            if (_disposed)
                 return;
 
             await uiDispatcher.InvokeAsync(async () =>
             {
-                if (ct.IsCancellationRequested || _disposed)
+                if (_disposed)
                     return;
 
                 if (!exists)
@@ -1032,37 +1030,81 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     return;
                 }
 
-                Task presentationTask = PrepareTrackPresentationAsync(track, ct);
+                // Ignore stale existence checks that were superseded by a newer valid switch request.
+                if (arrivalOrder < Volatile.Read(ref _latestCommittedArrivalOrder))
+                    return;
+
+                Volatile.Write(ref _latestCommittedArrivalOrder, arrivalOrder);
+                CancellationToken ct = ReplaceTrackSwitchCts();
+                InvalidateNextTrackPreparation();
+
+                _activeTrackSwitchCount++;
+                Task<(ImageSource? Cover, IReadOnlyList<LyricLine> Lyrics)>? assetsTask = null;
                 try
                 {
+                    assetsTask = LoadTrackPresentationAssetsAsync(track, ct);
+
                     // Execute MediaFoundation & WasapiOut init on MTA ThreadPool thread so UI stays non-blocking and COM never deadlocks.
-                    await Task.Run(() => _audioEngine.LoadAndPlay(track.FilePath, autoPlay: true, track.SampleRate, track.BitsPerSample), ct);
+                    bool loaded = await Task.Run(
+                        () => _audioEngine.LoadAndPlay(track.FilePath, autoPlay: true, track.SampleRate, track.BitsPerSample, ct),
+                        ct);
+
+                    if (ct.IsCancellationRequested || _disposed || arrivalOrder != Volatile.Read(ref _latestCommittedArrivalOrder))
+                    {
+                        ObserveTaskFaults(assetsTask);
+                        return;
+                    }
+
+                    if (!loaded)
+                    {
+                        ObserveTaskFaults(assetsTask);
+                        SyncUiWithActualAudioStateAfterFailedLoad();
+                        return;
+                    }
+
+                    _playlistService.SetCurrentTrack(track);
+                    CurrentTrack = track;
+
+                    TimeSpan effectiveTotal = _audioEngine.TotalTime > TimeSpan.Zero ? _audioEngine.TotalTime : track.Duration;
+                    DurationTime = effectiveTotal;
+                    DurationSeconds = Math.Max(1.0, effectiveTotal.TotalSeconds);
+                    SetDisplayedPosition(TimeSpan.Zero, 0, updateTime: true, updateSlider: true);
+
+                    // Reset stale lyrics from any previous track while cover/lyrics finish loading.
+                    _lyrics = Array.Empty<LyricLine>();
+                    TimedLyrics = _lyrics;
+                    _activeLyricIndex = -1;
+                    ActiveTimedLyricIndex = -1;
+                    _lyricsInitializedForTrack = false;
+                    HasTimedLyrics = false;
+                    UpdateLyricsForPosition(TimeSpan.Zero, forceNotify: false);
+
+                    (ImageSource? cover, IReadOnlyList<LyricLine> lyrics) = await assetsTask;
+                    if (ct.IsCancellationRequested || _disposed || !ReferenceEquals(CurrentTrack, track))
+                        return;
+
+                    ApplyLoadedPresentationAssets(track, cover, lyrics);
+                    ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: false);
+                    MaybeScheduleNextTrackPreparation();
+                    PersistStateRequested?.Invoke(this, EventArgs.Empty);
                 }
                 catch (OperationCanceledException)
                 {
+                    ObserveTaskFaults(assetsTask);
                     throw;
                 }
                 catch (Exception ex)
                 {
-                    ShowNotification($"播放失败：{ex.Message}");
-                    return;
+                    ObserveTaskFaults(assetsTask);
+                    if (!ct.IsCancellationRequested && !_disposed && arrivalOrder == Volatile.Read(ref _latestCommittedArrivalOrder))
+                    {
+                        SyncUiWithActualAudioStateAfterFailedLoad();
+                        ShowNotification($"播放失败：{ex.Message}");
+                    }
                 }
-
-                if (ct.IsCancellationRequested || _disposed)
-                    return;
-
-                if (_audioEngine.TotalTime > TimeSpan.Zero)
+                finally
                 {
-                    DurationTime = _audioEngine.TotalTime;
-                    DurationSeconds = Math.Max(1.0, _audioEngine.TotalTime.TotalSeconds);
-                }
-
-                await presentationTask;
-                if (!ct.IsCancellationRequested && !_disposed)
-                {
-                    ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: false);
-                    MaybeScheduleNextTrackPreparation();
-                    PersistStateRequested?.Invoke(this, EventArgs.Empty);
+                    _activeTrackSwitchCount = Math.Max(0, _activeTrackSwitchCount - 1);
                 }
             }).Task.Unwrap();
         }
@@ -1081,6 +1123,47 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 ShowNotification($"切歌失败：{ex.Message}");
             }
         }
+    }
+
+    private void SyncUiWithActualAudioStateAfterFailedLoad()
+    {
+        if (!_audioEngine.IsLoaded)
+        {
+            _playlistService.SetCurrentTrack(null);
+            IsPlaying = false;
+            CurrentTrack = null;
+            CurrentCover = null;
+            DurationTime = TimeSpan.Zero;
+            DurationSeconds = 1;
+            SetDisplayedPosition(TimeSpan.Zero, 0, updateTime: true, updateSlider: true);
+            RefreshEmptyLyrics();
+            PersistStateRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        IsPlaying = _audioEngine.IsPlaying;
+        string? activePath = _audioEngine.CurrentFilePath;
+        if (!string.IsNullOrWhiteSpace(activePath) &&
+            !string.Equals(CurrentTrack?.FilePath, activePath, StringComparison.OrdinalIgnoreCase))
+        {
+            TrackItem? matched = _playlistService.SelectByPath(activePath);
+            if (matched != null)
+            {
+                CurrentTrack = matched;
+            }
+        }
+    }
+
+    private static void ObserveTaskFaults(Task? task)
+    {
+        if (task == null)
+            return;
+
+        _ = task.ContinueWith(
+            static t => _ = t.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
     }
 
     public async Task<bool> QueueTrackNextAsync(string filePath, LibrarySong? metadataHint = null)
@@ -1260,7 +1343,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             if (!_audioEngine.IsLoaded)
             {
-                await Task.Run(() => _audioEngine.LoadAndPlay(track.FilePath, autoPlay: true, track.SampleRate, track.BitsPerSample));
+                bool loaded = await Task.Run(() => _audioEngine.LoadAndPlay(track.FilePath, autoPlay: true, track.SampleRate, track.BitsPerSample));
+                if (!loaded)
+                {
+                    SyncUiWithActualAudioStateAfterFailedLoad();
+                }
                 return;
             }
 
@@ -1416,6 +1503,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         InvalidateNextTrackPreparation();
         if (ReferenceEquals(CurrentTrack, removed))
         {
+            Volatile.Write(ref _latestCommittedArrivalOrder, Interlocked.Increment(ref _playArrivalOrder));
+            CancelAndDisposeTrackSwitchCts();
             _ = _audioEngine.StopAndUnloadAsync();
             CurrentTrack = null;
             CurrentCover = null;
@@ -1429,6 +1518,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void OnPlaylistCleared()
     {
+        Volatile.Write(ref _latestCommittedArrivalOrder, Interlocked.Increment(ref _playArrivalOrder));
+        CancelAndDisposeTrackSwitchCts();
         InvalidateNextTrackPreparation();
         _ = _audioEngine.StopAndUnloadAsync();
         CurrentTrack = null;
@@ -1492,7 +1583,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
         HasTimedLyrics = false;
         UpdateLyricsForPosition(TimeSpan.Zero, forceNotify: false);
 
-        (ImageSource? cover, IReadOnlyList<LyricLine> lyrics) = await Task.Run(() =>
+        (ImageSource? cover, IReadOnlyList<LyricLine> lyrics) =
+            await LoadTrackPresentationAssetsAsync(track, cancellationToken);
+
+        if (cancellationToken.IsCancellationRequested || !ReferenceEquals(CurrentTrack, track))
+            return;
+
+        ApplyLoadedPresentationAssets(track, cover, lyrics);
+    }
+
+    private Task<(ImageSource? Cover, IReadOnlyList<LyricLine> Lyrics)> LoadTrackPresentationAssetsAsync(
+        TrackItem track,
+        CancellationToken cancellationToken)
+    {
+        return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             ImageSource? loadedCover = _metadataService.ReadAlbumCover(track.FilePath);
@@ -1504,10 +1608,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 track.Duration);
             return (loadedCover, loadedLyrics);
         }, cancellationToken);
+    }
 
-        if (cancellationToken.IsCancellationRequested || !ReferenceEquals(CurrentTrack, track))
-            return;
-
+    private void ApplyLoadedPresentationAssets(
+        TrackItem track,
+        ImageSource? cover,
+        IReadOnlyList<LyricLine> lyrics)
+    {
         CurrentCover = cover;
         _lyrics = lyrics;
         TimedLyrics = _lyrics;
@@ -1541,7 +1648,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _progressTimer.Interval = TimeSpan.FromMilliseconds(desiredMs);
         }
 
-        if (!_audioEngine.IsLoaded)
+        if (!_audioEngine.IsLoaded || _activeTrackSwitchCount > 0)
             return;
 
         if (!_audioEngine.IsPlaying || _isScrubbing || _pendingSeekOps > 0)

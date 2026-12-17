@@ -1,11 +1,14 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using TagLib.Id3v2;
 using WatchiM.Models;
+using Application = System.Windows.Application;
 
 namespace WatchiM.Services;
 
@@ -17,6 +20,10 @@ public sealed class MetadataService
 {
     public const int LibraryCoverPixelWidth = 320;
     private static readonly object CacheWriteGate = new();
+    private static readonly ConcurrentDictionary<string, WeakReference<ImageSource>> ThumbnailCache =
+        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly SemaphoreSlim ThumbnailDecodeGate = new(4, 4);
+    private static int _thumbnailCacheOps;
 
     public TrackItem ReadTrackMetadata(string filePath)
     {
@@ -85,8 +92,7 @@ public sealed class MetadataService
             FileSizeBytes = sizeBytes,
             AddedAtUtc = DateTime.UtcNow,
             FormatTag = meta.FormatTag,
-            CoverCachePath = cachePath,
-            CoverThumbnail = LoadThumbnail(cachePath)
+            CoverCachePath = cachePath
         };
     }
 
@@ -138,6 +144,7 @@ public sealed class MetadataService
                 }
             }
 
+            StoreThumbnailInMemoryCache(cachePath, thumb);
             return cachePath;
         }
         catch
@@ -180,9 +187,120 @@ public sealed class MetadataService
         }
     }
 
+    public static bool TryGetCachedThumbnail(string? cachePath, out ImageSource? thumbnail)
+    {
+        thumbnail = null;
+        if (string.IsNullOrWhiteSpace(cachePath))
+            return false;
+
+        if (ThumbnailCache.TryGetValue(cachePath, out WeakReference<ImageSource>? weakRef))
+        {
+            if (weakRef.TryGetTarget(out ImageSource? target))
+            {
+                thumbnail = target;
+                return true;
+            }
+
+            ThumbnailCache.TryRemove(new KeyValuePair<string, WeakReference<ImageSource>>(cachePath, weakRef));
+        }
+
+        return false;
+    }
+
+    public static void RequestThumbnailAsync(string? cachePath, Action<ImageSource?> onLoaded)
+    {
+        if (string.IsNullOrWhiteSpace(cachePath))
+        {
+            onLoaded(null);
+            return;
+        }
+
+        if (TryGetCachedThumbnail(cachePath, out ImageSource? cached))
+        {
+            onLoaded(cached);
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            if (TryGetCachedThumbnail(cachePath, out ImageSource? memHit))
+            {
+                onLoaded(memHit);
+                return;
+            }
+
+            await ThumbnailDecodeGate.WaitAsync().ConfigureAwait(false);
+            ImageSource? loaded = null;
+            try
+            {
+                loaded = LoadThumbnail(cachePath);
+            }
+            finally
+            {
+                ThumbnailDecodeGate.Release();
+            }
+
+            onLoaded(loaded);
+        });
+    }
+
+    public static ImageSource? GetOrRequestLazyThumbnail(
+        string? cachePath,
+        ref ImageSource? backingField,
+        ref int loadState,
+        Action<ImageSource?> completeLoad)
+    {
+        ImageSource? existing = Volatile.Read(ref backingField);
+        if (existing != null)
+            return existing;
+
+        if (string.IsNullOrWhiteSpace(cachePath))
+            return null;
+
+        if (TryGetCachedThumbnail(cachePath, out ImageSource? memCached) && memCached != null)
+        {
+            Volatile.Write(ref backingField, memCached);
+            Volatile.Write(ref loadState, 2);
+            return memCached;
+        }
+
+        if (Interlocked.CompareExchange(ref loadState, 1, 0) == 0)
+        {
+            string pathSnapshot = cachePath;
+            RequestThumbnailAsync(pathSnapshot, loaded =>
+            {
+                if (loaded == null)
+                {
+                    completeLoad(null);
+                    return;
+                }
+
+                Dispatcher? dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+                {
+                    _ = dispatcher.BeginInvoke(
+                        DispatcherPriority.Background,
+                        new Action(() => completeLoad(loaded)));
+                }
+                else
+                {
+                    completeLoad(loaded);
+                }
+            });
+        }
+
+        return null;
+    }
+
     public static ImageSource? LoadThumbnail(string? cachePath)
     {
-        if (string.IsNullOrWhiteSpace(cachePath) || !File.Exists(cachePath))
+        if (string.IsNullOrWhiteSpace(cachePath))
+            return null;
+
+        if (TryGetCachedThumbnail(cachePath, out ImageSource? cached))
+            return cached;
+
+        if (!File.Exists(cachePath))
             return null;
 
         try
@@ -196,11 +314,27 @@ public sealed class MetadataService
             bitmap.StreamSource = fs;
             bitmap.EndInit();
             bitmap.Freeze();
+            StoreThumbnailInMemoryCache(cachePath, bitmap);
             return bitmap;
         }
         catch
         {
             return null;
+        }
+    }
+
+    private static void StoreThumbnailInMemoryCache(string cachePath, ImageSource bitmap)
+    {
+        ThumbnailCache[cachePath] = new WeakReference<ImageSource>(bitmap);
+        if (Interlocked.Increment(ref _thumbnailCacheOps) % 128 == 0)
+        {
+            foreach (var kv in ThumbnailCache)
+            {
+                if (!kv.Value.TryGetTarget(out _))
+                {
+                    ThumbnailCache.TryRemove(kv.Key, out _);
+                }
+            }
         }
     }
 

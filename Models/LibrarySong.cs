@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json.Serialization;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using WatchiM.Services;
 
 namespace WatchiM.Models;
 
@@ -23,9 +24,37 @@ public partial class LibrarySong : ObservableObject
     public string FormatTag { get; set; } = string.Empty;
     public string? CoverCachePath { get; set; }
 
-    [ObservableProperty]
-    [property: JsonIgnore]
     private ImageSource? _coverThumbnail;
+    private int _coverLoadState;
+
+    [JsonIgnore]
+    public ImageSource? CoverThumbnail
+    {
+        get => MetadataService.GetOrRequestLazyThumbnail(
+            CoverCachePath,
+            ref _coverThumbnail,
+            ref _coverLoadState,
+            loaded =>
+            {
+                Volatile.Write(ref _coverLoadState, 2);
+                if (loaded != null)
+                {
+                    CoverThumbnail = loaded;
+                }
+            });
+        set
+        {
+            Volatile.Write(ref _coverLoadState, value != null ? 2 : 0);
+            SetProperty(ref _coverThumbnail, value);
+        }
+    }
+
+    public void ResetCoverThumbnail()
+    {
+        Volatile.Write(ref _coverThumbnail, null);
+        Volatile.Write(ref _coverLoadState, 0);
+        OnPropertyChanged(nameof(CoverThumbnail));
+    }
 
     [ObservableProperty]
     [property: JsonIgnore]

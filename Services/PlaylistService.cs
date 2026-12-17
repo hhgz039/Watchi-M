@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.IO;
 using System.Threading.Channels;
 using System.Windows;
@@ -10,14 +11,18 @@ using Application = System.Windows.Application;
 namespace WatchiM.Services;
 
 /// <summary>
-/// Manages the playlist collection, parallel folder import via Channel, deduplication, and playback rules.
+/// Manages the playlist collection, parallel folder import via bounded Channel, deduplication, and playback rules.
 /// All mutations on <see cref="Tracks"/> and the play-next queue must execute on the UI thread.
 /// </summary>
 public sealed class PlaylistService
 {
+    private const int ImportChannelCapacity = 256;
+    private const int MaxUiBatchSize = 128;
+
     private readonly MetadataService _metadataService;
     private readonly Stack<int> _shuffleHistory = new();
     private readonly List<TrackItem> _playNextQueue = [];
+    private readonly HashSet<string> _trackPathIndex = new(StringComparer.OrdinalIgnoreCase);
     private bool _hasPeekedNext;
     private TrackItem? _peekedNextTrack;
     private TrackItem? _peekedForCurrentTrack;
@@ -25,8 +30,9 @@ public sealed class PlaylistService
     private bool _peekedIsShuffle;
     private bool _peekedIsAutoAdvance;
     private int _peekedTracksCount = -1;
+    private bool _suppressResetIndexRebuild;
 
-    public ObservableCollection<TrackItem> Tracks { get; } = [];
+    public BatchObservableCollection<TrackItem> Tracks { get; } = [];
     public int CurrentIndex { get; private set; } = -1;
     public TrackItem? CurrentTrack =>
         CurrentIndex >= 0 && CurrentIndex < Tracks.Count ? Tracks[CurrentIndex] : null;
@@ -39,96 +45,147 @@ public sealed class PlaylistService
     public PlaylistService(MetadataService metadataService)
     {
         _metadataService = metadataService;
-        Tracks.CollectionChanged += (_, _) => InvalidatePeekedNextTrack();
+        Tracks.CollectionChanged += OnTracksCollectionChanged;
+    }
+
+    private void OnTracksCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            if (!_suppressResetIndexRebuild)
+            {
+                _trackPathIndex.Clear();
+                foreach (TrackItem item in Tracks)
+                {
+                    if (TryNormalizePath(item.FilePath, out string full))
+                    {
+                        _trackPathIndex.Add(full);
+                    }
+                }
+            }
+        }
+        else
+        {
+            if (e.OldItems != null)
+            {
+                foreach (object? obj in e.OldItems)
+                {
+                    if (obj is TrackItem removed &&
+                        TryNormalizePath(removed.FilePath, out string removedPath) &&
+                        !Tracks.Any(t => TryNormalizePath(t.FilePath, out string p) &&
+                                         string.Equals(p, removedPath, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        _trackPathIndex.Remove(removedPath);
+                    }
+                }
+            }
+
+            if (e.NewItems != null)
+            {
+                foreach (object? obj in e.NewItems)
+                {
+                    if (obj is TrackItem added && TryNormalizePath(added.FilePath, out string addedPath))
+                    {
+                        _trackPathIndex.Add(addedPath);
+                    }
+                }
+            }
+        }
+
+        InvalidatePeekedNextTrack();
     }
 
     public IReadOnlyList<TrackItem> ImportPaths(IEnumerable<string> paths)
     {
         List<string> filesToAdd = DiscoverNewAudioFiles(paths);
+        if (filesToAdd.Count == 0)
+            return Array.Empty<TrackItem>();
+
         var added = new List<TrackItem>(filesToAdd.Count);
         foreach (string file in filesToAdd)
         {
             TrackItem item = _metadataService.ReadTrackMetadata(file);
-            Tracks.Add(item);
             added.Add(item);
         }
 
+        AddRangeWithIndexSync(added);
         return added;
+    }
+
+    private void AddRangeWithIndexSync(IReadOnlyList<TrackItem> items)
+    {
+        if (items.Count == 0)
+            return;
+
+        foreach (TrackItem item in items)
+        {
+            if (TryNormalizePath(item.FilePath, out string normalized))
+            {
+                _trackPathIndex.Add(normalized);
+            }
+        }
+
+        _suppressResetIndexRebuild = true;
+        try
+        {
+            Tracks.AddRange(items);
+        }
+        finally
+        {
+            _suppressResetIndexRebuild = false;
+        }
     }
 
     public async Task<IReadOnlyList<TrackItem>> ImportPathsAsync(
         IEnumerable<string> paths,
         CancellationToken cancellationToken = default)
     {
-        var pathSnapshot = paths.ToList();
-        var existingSnapshot = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (TrackItem t in Tracks)
-        {
-            if (TryNormalizePath(t.FilePath, out string normalized))
-            {
-                existingSnapshot.Add(normalized);
-            }
-        }
+        IReadOnlyList<string> pathSnapshot = paths as IReadOnlyList<string> ?? paths.ToList();
+        if (pathSnapshot.Count == 0)
+            return Array.Empty<TrackItem>();
 
-        List<string> filesToAdd = await Task.Run(() =>
-        {
-            var found = new List<string>();
-            foreach (string rawPath in pathSnapshot)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (string.IsNullOrWhiteSpace(rawPath))
-                    continue;
+        var dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+        HashSet<string> existingSnapshot = dispatcher.CheckAccess()
+            ? new HashSet<string>(_trackPathIndex, StringComparer.OrdinalIgnoreCase)
+            : await dispatcher.InvokeAsync(
+                () => new HashSet<string>(_trackPathIndex, StringComparer.OrdinalIgnoreCase),
+                DispatcherPriority.Normal,
+                cancellationToken).Task.ConfigureAwait(false);
 
-                if (File.Exists(rawPath) && AudioDecoderFactory.IsSupportedAudioFile(rawPath))
-                {
-                    if (TryNormalizePath(rawPath, out string full) && existingSnapshot.Add(full))
-                    {
-                        found.Add(full);
-                    }
-                }
-                else if (Directory.Exists(rawPath))
-                {
-                    foreach (string file in EnumerateAudioFilesSafe(rawPath, cancellationToken)
-                        .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
-                    {
-                        if (TryNormalizePath(file, out string full) && existingSnapshot.Add(full))
-                        {
-                            found.Add(full);
-                        }
-                    }
-                }
-            }
-            return found;
-        }, cancellationToken).ConfigureAwait(false);
+        List<string> filesToAdd = await Task.Run(
+            () => DiscoverAudioFiles(pathSnapshot, existingSnapshot, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
 
         if (filesToAdd.Count == 0)
             return Array.Empty<TrackItem>();
 
-        var trackChannel = Channel.CreateUnbounded<(int Index, TrackItem Item)>(new UnboundedChannelOptions
+        var trackChannel = Channel.CreateBounded<(int Index, TrackItem Item)>(new BoundedChannelOptions(ImportChannelCapacity)
         {
             SingleReader = true,
-            SingleWriter = false
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait
         });
+
+        using var producerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         Task producer = Task.Run(async () =>
         {
             try
             {
-                var indexedFiles = filesToAdd.Select((file, index) => (Index: index, File: file));
                 var options = new ParallelOptions
                 {
                     MaxDegreeOfParallelism = ShaderAccelerationService.Instance.RecommendedBackgroundParallelism,
-                    CancellationToken = cancellationToken
+                    CancellationToken = producerCts.Token
                 };
 
-                await Parallel.ForEachAsync(indexedFiles, options, async (entry, ct) =>
+                await Parallel.ForEachAsync(Enumerable.Range(0, filesToAdd.Count), options, async (index, ct) =>
                 {
                     if (ShaderAccelerationService.Instance.IsUserInteractionActive)
                     {
                         await Task.Delay(20, ct).ConfigureAwait(false);
                     }
-                    TrackItem item = _metadataService.ReadTrackMetadata(entry.File);
-                    await trackChannel.Writer.WriteAsync((entry.Index, item), ct).ConfigureAwait(false);
+                    TrackItem item = _metadataService.ReadTrackMetadata(filesToAdd[index]);
+                    await trackChannel.Writer.WriteAsync((index, item), ct).ConfigureAwait(false);
                 }).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -141,20 +198,53 @@ public sealed class PlaylistService
             }
         }, CancellationToken.None);
 
-        var allAdded = new List<TrackItem>(filesToAdd.Count);
+        var allAdded = new List<TrackItem>(Math.Min(filesToAdd.Count, 256));
         var bufferedByIndex = new Dictionary<int, TrackItem>();
         int nextOrderedIndex = 0;
-        var batch = new List<TrackItem>(64);
-        var dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+        var batch = new List<TrackItem>(MaxUiBatchSize);
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
         OperationCanceledException? cancelEx = null;
 
-        void CollectContiguousReadyItems()
+        void CollectContiguousReadyItems(int maxCount)
         {
-            while (bufferedByIndex.Remove(nextOrderedIndex, out TrackItem? orderedItem))
+            while (batch.Count < maxCount && bufferedByIndex.Remove(nextOrderedIndex, out TrackItem? orderedItem))
             {
                 batch.Add(orderedItem);
                 nextOrderedIndex++;
+            }
+        }
+
+        async Task CommitBatchOnUiAsync(TrackItem[] snapshot)
+        {
+            var committed = new List<TrackItem>(snapshot.Length);
+            await dispatcher.InvokeAsync(() =>
+            {
+                foreach (TrackItem item in snapshot)
+                {
+                    // Re-deduplicate against live _trackPathIndex on UI thread so concurrent imports cannot add duplicates.
+                    if (TryNormalizePath(item.FilePath, out string normalized) && _trackPathIndex.Add(normalized))
+                    {
+                        committed.Add(item);
+                    }
+                }
+
+                if (committed.Count > 0)
+                {
+                    _suppressResetIndexRebuild = true;
+                    try
+                    {
+                        Tracks.AddRange(committed);
+                    }
+                    finally
+                    {
+                        _suppressResetIndexRebuild = false;
+                    }
+                }
+            }, DispatcherPriority.Background, CancellationToken.None);
+
+            if (committed.Count > 0)
+            {
+                allAdded.AddRange(committed);
             }
         }
 
@@ -167,22 +257,15 @@ public sealed class PlaylistService
                     bufferedByIndex[entry.Index] = entry.Item;
                 }
 
-                CollectContiguousReadyItems();
+                CollectContiguousReadyItems(MaxUiBatchSize);
                 if (batch.Count > 0)
                 {
                     TrackItem[] snapshot = batch.ToArray();
                     batch.Clear();
-                    allAdded.AddRange(snapshot);
-                    await dispatcher.InvokeAsync(() =>
-                    {
-                        foreach (TrackItem item in snapshot)
-                        {
-                            Tracks.Add(item);
-                        }
-                    }, DispatcherPriority.Background, CancellationToken.None);
+                    await CommitBatchOnUiAsync(snapshot).ConfigureAwait(false);
                 }
 
-                if (trackChannel.Reader.Completion.IsCompleted)
+                if (trackChannel.Reader.Completion.IsCompleted && bufferedByIndex.Count == 0)
                     break;
 
                 if (!await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
@@ -195,6 +278,11 @@ public sealed class PlaylistService
         }
         finally
         {
+            if (!trackChannel.Reader.Completion.IsCompleted)
+            {
+                try { producerCts.Cancel(); } catch (ObjectDisposedException) { }
+            }
+
             try
             {
                 await producer.ConfigureAwait(false);
@@ -209,8 +297,8 @@ public sealed class PlaylistService
                 bufferedByIndex[tail.Index] = tail.Item;
             }
 
-            // Flush any contiguous items first, then remaining items (when cancelled mid-import) in index order.
-            CollectContiguousReadyItems();
+            // Flush contiguous items first, then any sparse tail items (e.g. cancelled mid-import) in index order.
+            CollectContiguousReadyItems(int.MaxValue);
             if (bufferedByIndex.Count > 0)
             {
                 foreach (var kv in bufferedByIndex.OrderBy(kv => kv.Key))
@@ -222,16 +310,13 @@ public sealed class PlaylistService
 
             if (batch.Count > 0)
             {
-                TrackItem[] snapshot = batch.ToArray();
-                batch.Clear();
-                allAdded.AddRange(snapshot);
-                await dispatcher.InvokeAsync(() =>
+                for (int offset = 0; offset < batch.Count; offset += MaxUiBatchSize)
                 {
-                    foreach (TrackItem item in snapshot)
-                    {
-                        Tracks.Add(item);
-                    }
-                }, DispatcherPriority.Background, CancellationToken.None);
+                    int len = Math.Min(MaxUiBatchSize, batch.Count - offset);
+                    TrackItem[] snapshot = batch.GetRange(offset, len).ToArray();
+                    await CommitBatchOnUiAsync(snapshot).ConfigureAwait(false);
+                }
+                batch.Clear();
             }
         }
 
@@ -241,9 +326,46 @@ public sealed class PlaylistService
         return allAdded;
     }
 
-    private static List<string> EnumerateAudioFilesSafe(string rootDirectory, CancellationToken cancellationToken = default)
+    private static List<string> DiscoverAudioFiles(
+        IEnumerable<string> paths,
+        HashSet<string> existingSnapshot,
+        CancellationToken cancellationToken)
     {
-        var results = new List<string>();
+        var found = new List<string>();
+        foreach (string rawPath in paths)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(rawPath))
+                continue;
+
+            if (File.Exists(rawPath) && AudioDecoderFactory.IsSupportedAudioFile(rawPath))
+            {
+                if (TryNormalizePath(rawPath, out string full) && existingSnapshot.Add(full))
+                {
+                    found.Add(full);
+                }
+            }
+            else if (Directory.Exists(rawPath))
+            {
+                int startIndex = found.Count;
+                EnumerateAudioFilesInto(rawPath, found, existingSnapshot, cancellationToken);
+                int addedCount = found.Count - startIndex;
+                if (addedCount > 1)
+                {
+                    found.Sort(startIndex, addedCount, StringComparer.OrdinalIgnoreCase);
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private static void EnumerateAudioFilesInto(
+        string rootDirectory,
+        List<string> results,
+        HashSet<string> seen,
+        CancellationToken cancellationToken = default)
+    {
         var pending = new Stack<string>();
         pending.Push(rootDirectory);
 
@@ -255,9 +377,11 @@ public sealed class PlaylistService
             {
                 foreach (string file in Directory.EnumerateFiles(dir))
                 {
-                    if (AudioDecoderFactory.IsSupportedAudioFile(file))
+                    if (AudioDecoderFactory.IsSupportedAudioFile(file) &&
+                        TryNormalizePath(file, out string full) &&
+                        seen.Add(full))
                     {
-                        results.Add(file);
+                        results.Add(full);
                     }
                 }
 
@@ -266,13 +390,15 @@ public sealed class PlaylistService
                     pending.Push(subDir);
                 }
             }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
             catch
             {
                 // Skip inaccessible folders without failing parent folder discovery.
             }
         }
-
-        return results;
     }
 
     private static bool TryNormalizePath(string? rawPath, out string fullPath)
@@ -294,38 +420,8 @@ public sealed class PlaylistService
 
     private List<string> DiscoverNewAudioFiles(IEnumerable<string> paths)
     {
-        var filesToAdd = new List<string>();
-        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (TrackItem t in Tracks)
-        {
-            if (TryNormalizePath(t.FilePath, out string normalized))
-            {
-                existing.Add(normalized);
-            }
-        }
-
-        foreach (string rawPath in paths)
-        {
-            if (string.IsNullOrWhiteSpace(rawPath))
-                continue;
-
-            if (File.Exists(rawPath) && AudioDecoderFactory.IsSupportedAudioFile(rawPath))
-            {
-                if (TryNormalizePath(rawPath, out string full) && existing.Add(full))
-                    filesToAdd.Add(full);
-            }
-            else if (Directory.Exists(rawPath))
-            {
-                foreach (string file in EnumerateAudioFilesSafe(rawPath)
-                    .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
-                {
-                    if (TryNormalizePath(file, out string full) && existing.Add(full))
-                        filesToAdd.Add(full);
-                }
-            }
-        }
-
-        return filesToAdd;
+        var existing = new HashSet<string>(_trackPathIndex, StringComparer.OrdinalIgnoreCase);
+        return DiscoverAudioFiles(paths, existing, CancellationToken.None);
     }
 
     public TrackItem? CreateTrackFromFileOrHint(string filePath, LibrarySong? hint = null)
@@ -422,11 +518,14 @@ public sealed class PlaylistService
         if (!TryNormalizePath(filePath, out string full))
             return (null, false);
 
-        TrackItem? existing = Tracks.FirstOrDefault(
-            t => TryNormalizePath(t.FilePath, out string candidate) &&
-                 string.Equals(candidate, full, StringComparison.OrdinalIgnoreCase));
-        if (existing != null)
-            return (existing, false);
+        if (_trackPathIndex.Contains(full))
+        {
+            TrackItem? existing = Tracks.FirstOrDefault(
+                t => TryNormalizePath(t.FilePath, out string candidate) &&
+                     string.Equals(candidate, full, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+                return (existing, false);
+        }
 
         TrackItem item = _metadataService.ReadTrackMetadata(full);
         Tracks.Add(item);
@@ -524,21 +623,36 @@ public sealed class PlaylistService
         _playNextQueue.Clear();
         CurrentIndex = -1;
 
+        var items = new List<TrackItem>();
         foreach (LibrarySong s in songs)
         {
-            if (string.IsNullOrWhiteSpace(s.FilePath) || !File.Exists(s.FilePath))
+            if (!TryNormalizePath(s.FilePath, out string full) ||
+                !_trackPathIndex.Add(full) ||
+                !File.Exists(full))
                 continue;
 
-            var item = new TrackItem
+            items.Add(new TrackItem
             {
-                FilePath = s.FilePath,
+                FilePath = full,
                 Title = s.Title,
                 Artist = s.Artist,
                 Album = s.Album,
                 Duration = s.Duration,
                 FormatTag = s.FormatTag
-            };
-            Tracks.Add(item);
+            });
+        }
+
+        if (items.Count > 0)
+        {
+            _suppressResetIndexRebuild = true;
+            try
+            {
+                Tracks.AddRange(items);
+            }
+            finally
+            {
+                _suppressResetIndexRebuild = false;
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(activePath))

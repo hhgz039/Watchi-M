@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 
@@ -54,18 +55,128 @@ internal sealed class TrackSlot : IDisposable
 
     private sealed class StereoDownmixSampleProvider : ISampleProvider
     {
+        private const float CenterGain = 0.70710678f;   // -3 dB equal-power center fold-down
+        private const float LfeGain = 0.35355339f;      // -9 dB per side to preserve sub-bass without clipping
+        private const float BackCenterGain = 0.5f;      // -6 dB per side for single rear-center channel
+        private const float ExtraChannelGain = 0.35355339f;
+
         private readonly ISampleProvider _source;
         private readonly int _sourceChannels;
-        private float[] _scratch;
+        private readonly float[] _leftGains;
+        private readonly float[] _rightGains;
+        private readonly float[] _scratch;
 
         public WaveFormat WaveFormat { get; }
 
-        public StereoDownmixSampleProvider(ISampleProvider source)
+        public StereoDownmixSampleProvider(ISampleProvider source, WaveFormat? layoutFormat = null)
         {
             _source = source;
             _sourceChannels = Math.Max(3, source.WaveFormat.Channels);
             WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(source.WaveFormat.SampleRate, 2);
             _scratch = new float[4096 * _sourceChannels];
+
+            WaveFormatExtensible? extensible =
+                source.WaveFormat as WaveFormatExtensible
+                ?? layoutFormat as WaveFormatExtensible;
+            (_leftGains, _rightGains) = BuildDownmixGains(_sourceChannels, extensible);
+        }
+
+        private static (float[] Left, float[] Right) BuildDownmixGains(int channels, WaveFormatExtensible? extensible)
+        {
+            Speakers[] layout = ResolveSpeakerLayout(channels, extensible);
+            bool hasBackSurround = false;
+            bool hasSideSurround = false;
+            for (int i = 0; i < channels; i++)
+            {
+                if (layout[i] == Speakers.BackLeft || layout[i] == Speakers.BackRight)
+                {
+                    hasBackSurround = true;
+                }
+                else if (layout[i] == Speakers.SideLeft || layout[i] == Speakers.SideRight)
+                {
+                    hasSideSurround = true;
+                }
+            }
+
+            // Use -6 dB per pair when both back and side surrounds exist (7.1), or -3 dB when only one pair exists (5.1/Quad).
+            float surroundGain = hasBackSurround && hasSideSurround ? 0.5f : CenterGain;
+
+            var left = new float[channels];
+            var right = new float[channels];
+            float sumL = 0f;
+            float sumR = 0f;
+
+            for (int i = 0; i < channels; i++)
+            {
+                (float l, float r) = layout[i] switch
+                {
+                    Speakers.FrontLeft => (1.0f, 0.0f),
+                    Speakers.FrontRight => (0.0f, 1.0f),
+                    Speakers.FrontCenter => (CenterGain, CenterGain),
+                    Speakers.LowFrequency => (LfeGain, LfeGain),
+                    Speakers.BackLeft or Speakers.SideLeft => (surroundGain, 0.0f),
+                    Speakers.BackRight or Speakers.SideRight => (0.0f, surroundGain),
+                    Speakers.BackCenter => (BackCenterGain, BackCenterGain),
+                    Speakers.FrontLeftOfCenter => (0.85355339f, 0.35355339f),
+                    Speakers.FrontRightOfCenter => (0.35355339f, 0.85355339f),
+                    Speakers.TopFrontLeft or Speakers.TopBackLeft => (0.5f, 0.0f),
+                    Speakers.TopFrontRight or Speakers.TopBackRight => (0.0f, 0.5f),
+                    Speakers.TopCenter or Speakers.TopFrontCenter or Speakers.TopBackCenter => (ExtraChannelGain, ExtraChannelGain),
+                    _ => (ExtraChannelGain, ExtraChannelGain)
+                };
+
+                left[i] = l;
+                right[i] = r;
+                sumL += MathF.Abs(l);
+                sumR += MathF.Abs(r);
+            }
+
+            float maxSum = MathF.Max(sumL, sumR);
+            if (maxSum > 1.0f)
+            {
+                float norm = 1.0f / maxSum;
+                for (int i = 0; i < channels; i++)
+                {
+                    left[i] *= norm;
+                    right[i] *= norm;
+                }
+            }
+
+            return (left, right);
+        }
+
+        private static Speakers[] ResolveSpeakerLayout(int channels, WaveFormatExtensible? extensible)
+        {
+            var layout = new Speakers[channels];
+            uint mask = extensible != null ? (uint)extensible.ChannelMask : 0u;
+            if (mask != 0 && BitOperations.PopCount(mask) == channels)
+            {
+                int idx = 0;
+                for (int bit = 0; bit < 32 && idx < channels; bit++)
+                {
+                    uint flag = 1u << bit;
+                    if ((mask & flag) != 0)
+                    {
+                        layout[idx++] = (Speakers)flag;
+                    }
+                }
+                return layout;
+            }
+
+            // Fallback speaker layouts following standard WAVEFORMATEXTENSIBLE / FLAC / Vorbis channel ordering.
+            Speakers[] standard = channels switch
+            {
+                3 => [Speakers.FrontLeft, Speakers.FrontRight, Speakers.FrontCenter], // 3.0
+                4 => [Speakers.FrontLeft, Speakers.FrontRight, Speakers.BackLeft, Speakers.BackRight], // Quad 4.0
+                5 => [Speakers.FrontLeft, Speakers.FrontRight, Speakers.FrontCenter, Speakers.BackLeft, Speakers.BackRight], // 5.0
+                6 => [Speakers.FrontLeft, Speakers.FrontRight, Speakers.FrontCenter, Speakers.LowFrequency, Speakers.BackLeft, Speakers.BackRight], // 5.1
+                7 => [Speakers.FrontLeft, Speakers.FrontRight, Speakers.FrontCenter, Speakers.LowFrequency, Speakers.BackCenter, Speakers.SideLeft, Speakers.SideRight], // 6.1
+                _ => [Speakers.FrontLeft, Speakers.FrontRight, Speakers.FrontCenter, Speakers.LowFrequency, Speakers.BackLeft, Speakers.BackRight, Speakers.SideLeft, Speakers.SideRight] // 7.1+
+            };
+
+            int copyCount = Math.Min(channels, standard.Length);
+            Array.Copy(standard, layout, copyCount);
+            return layout;
         }
 
         public int Read(Span<float> buffer)
@@ -89,19 +200,13 @@ internal sealed class TrackSlot : IDisposable
                 {
                     int srcBase = f * _sourceChannels;
                     int dstBase = (totalFramesRead + f) * 2;
-                    // Balanced stereo fold-down from surround channels without heap allocation.
-                    float left = _scratch[srcBase];
-                    float right = _scratch[srcBase + 1];
-                    if (_sourceChannels >= 3)
+                    float left = 0f;
+                    float right = 0f;
+                    for (int c = 0; c < _sourceChannels; c++)
                     {
-                        float center = _scratch[srcBase + 2] * 0.707f;
-                        left += center;
-                        right += center;
-                    }
-                    if (_sourceChannels >= 6)
-                    {
-                        left += _scratch[srcBase + 4] * 0.707f;
-                        right += _scratch[srcBase + 5] * 0.707f;
+                        float sample = _scratch[srcBase + c];
+                        left += sample * _leftGains[c];
+                        right += sample * _rightGains[c];
                     }
                     buffer[dstBase] = left;
                     buffer[dstBase + 1] = right;
@@ -159,7 +264,7 @@ internal sealed class TrackSlot : IDisposable
         ISampleProvider delegating = new DelegatingStreamSource(this, srcFmt);
         if (srcFmt.Channels > 2)
         {
-            delegating = new StereoDownmixSampleProvider(delegating);
+            delegating = new StereoDownmixSampleProvider(delegating, decoded.Reader.WaveFormat);
         }
 
         _streamAdapter = delegating;

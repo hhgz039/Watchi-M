@@ -9,6 +9,23 @@ namespace WatchiM.Models;
 /// </summary>
 public sealed class BatchObservableCollection<T> : ObservableCollection<T>
 {
+    public void AddRange(IEnumerable<T> items)
+    {
+        CheckReentrancy();
+        int initialCount = Items.Count;
+        foreach (T item in items)
+        {
+            Items.Add(item);
+        }
+
+        if (Items.Count == initialCount)
+            return;
+
+        OnPropertyChanged(new PropertyChangedEventArgs("Count"));
+        OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+        OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+    }
+
     public void ReplaceAll(IEnumerable<T> items)
     {
         CheckReentrancy();

@@ -1253,7 +1253,7 @@
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
 
-                            <!-- Dual Settings Capsule Switcher + Dismiss Button -->
+                            <!-- Tri Settings Capsule Switcher + Dismiss Button -->
                             <Grid Grid.Row="0">
                                 <Border HorizontalAlignment="Left"
                                         CornerRadius="18"
@@ -1275,6 +1275,13 @@
                                                      IsChecked="{Binding IsPlayerSettingsTabSelected, Mode=OneWay}"
                                                      Command="{Binding SelectSettingsTabCommand}"
                                                      CommandParameter="1" />
+                                        <RadioButton Content="软件设置"
+                                                     GroupName="DualSettingsTabs"
+                                                     Margin="2,0,0,0"
+                                                     Style="{StaticResource GlowModeRadioStyle}"
+                                                     IsChecked="{Binding IsSoftwareSettingsTabSelected, Mode=OneWay}"
+                                                     Command="{Binding SelectSettingsTabCommand}"
+                                                     CommandParameter="2" />
                                     </StackPanel>
                                 </Border>
 
@@ -1887,10 +1894,16 @@
                                             </Grid>
                                         </StackPanel>
                                     </Border>
+                                </StackPanel>
+                            </ScrollViewer>
 
-                                    <!-- Card 3: Shader / GPU Hardware Acceleration & Utilization Cap -->
-                                    <Border x:Name="PlayerSettingsCard3"
-                                            Margin="0,12,0,0"
+                            <!-- TAB 2: Software Settings (Shader/GPU Acceleration & Velopack Software Updates) -->
+                            <ScrollViewer Grid.Row="2"
+                                          VerticalScrollBarVisibility="Auto"
+                                          Visibility="{Binding IsSoftwareSettingsTabSelected, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <!-- Card 1: Shader / GPU Hardware Acceleration -->
+                                    <Border x:Name="SoftwareSettingsCard1"
                                             CornerRadius="20"
                                             Background="{DynamicResource GlassCardBrush}"
                                             BorderBrush="{DynamicResource GlassBorderBrush}"
@@ -1915,8 +1928,8 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <!-- Card 4: Software Updates (Velopack) -->
-                                    <Border x:Name="PlayerSettingsCard4"
+                                    <!-- Card 2: Software Updates (Velopack) -->
+                                    <Border x:Name="SoftwareSettingsCard2"
                                             Margin="0,12,0,0"
                                             CornerRadius="20"
                                             Background="{DynamicResource GlassCardBrush}"
