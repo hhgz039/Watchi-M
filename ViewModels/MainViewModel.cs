@@ -250,7 +250,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ThemeName))]
     [NotifyPropertyChangedFor(nameof(PreviewLyricGlowOpacity))]
-    private bool _isDarkTheme = true;
+    private bool _isDarkTheme;
 
     public string ThemeName => IsDarkTheme ? "墨璃" : "云璃";
 
@@ -475,6 +475,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _themeService.ApplyLibraryTypographyAndScale(LibraryFontSize, LibraryAutoScale);
         IsDarkTheme = settings.IsDarkTheme;
         _themeService.ApplyTheme(IsDarkTheme, animate: false);
+        _trayIconService.ApplyTheme(IsDarkTheme);
         LibrarySortMode = Enum.IsDefined(settings.LibrarySortMode)
             ? settings.LibrarySortMode
             : LibrarySortMode.AddedDate;
@@ -640,6 +641,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnIsDarkThemeChanged(bool value)
     {
         _themeService.ApplyTheme(value, animate: true);
+        _trayIconService.ApplyTheme(value);
         PersistStateRequested?.Invoke(this, EventArgs.Empty);
     }
 

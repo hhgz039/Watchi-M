@@ -49,7 +49,7 @@ public sealed class AppSettings
     public double LibraryWidth { get; set; } = 900;
     public double LibraryHeight { get; set; } = 580;
     public double LibraryFontSize { get; set; } = 13.0;
-    public bool IsDarkTheme { get; set; } = true;
+    public bool IsDarkTheme { get; set; }
     public LibrarySortMode LibrarySortMode { get; set; } = LibrarySortMode.AddedDate;
     public bool LibrarySortDescending { get; set; } = true;
     public LibraryLayoutMode LibraryLayoutMode { get; set; } = LibraryLayoutMode.TwoColumn;

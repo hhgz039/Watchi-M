@@ -108,11 +108,11 @@ public sealed class ThemeService
     private double _libAlbumCoverSize = 144.0;
     private bool _appResourcesAttached;
 
-    public bool IsDarkTheme { get; private set; } = true;
+    public bool IsDarkTheme { get; private set; }
 
     public ThemeService()
     {
-        foreach ((string key, Color color) in DarkPalette)
+        foreach ((string key, Color color) in LightPalette)
         {
             var slot = new ThemeColorSlot { Color = color };
             var brush = new SolidColorBrush();

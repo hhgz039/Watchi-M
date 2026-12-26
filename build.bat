@@ -38,7 +38,7 @@ if exist "%~dp0build" (
 )
 
 echo Building Watchi M...
-"%DOTNET_CMD%" publish "%~dp0WatchiM.csproj" -c Release -r win-x64 --no-self-contained -o "%~dp0build"
+"%DOTNET_CMD%" publish "%~dp0WatchiM.csproj" -c Release -r win-x64 --self-contained true -o "%~dp0build"
 if errorlevel 1 (
     echo [ERROR] Build failed.
     exit /b 1
