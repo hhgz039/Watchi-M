@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace WatchiM.Models;
@@ -11,6 +12,10 @@ public partial class CustomPlaylist : ObservableObject
 
     [ObservableProperty]
     private string _name = string.Empty;
+
+    [ObservableProperty]
+    [property: JsonIgnore]
+    private bool _isSelected;
 
     public List<string> SongPaths { get; set; } = [];
 }

@@ -97,10 +97,20 @@ public partial class MusicLibraryView : UserControl
 
     private void OnHostWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape &&
-            IsVisible &&
-            DataContext is LibraryViewModel vm &&
-            vm.IsSettingsSelected)
+        if (e.Key != Key.Escape || !IsVisible || DataContext is not LibraryViewModel vm)
+            return;
+
+        if (vm.IsPlaylistPickerOpen)
+        {
+            vm.ClosePlaylistPickerCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (vm.IsMultiSelectMode)
+        {
+            vm.ExitMultiSelectMode();
+            e.Handled = true;
+        }
+        else if (vm.IsSettingsSelected)
         {
             vm.IsSettingsSelected = false;
             e.Handled = true;
@@ -513,14 +523,100 @@ public partial class MusicLibraryView : UserControl
 
     private void OnSongCardMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount == 2 &&
-            sender is FrameworkElement fe &&
-            fe.DataContext is LibrarySong song &&
-            DataContext is LibraryViewModel vm)
+        if (sender is not FrameworkElement fe ||
+            fe.DataContext is not LibrarySong song ||
+            DataContext is not LibraryViewModel vm)
+        {
+            return;
+        }
+
+        if (vm.IsMultiSelectMode)
+        {
+            vm.ToggleSongSelection(song);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.ClickCount == 2)
         {
             vm.PlaySongAndReturnCommand.Execute(song);
             e.Handled = true;
         }
+    }
+
+    private void OnPickerBackdropMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is LibraryViewModel vm && vm.IsPlaylistPickerOpen)
+        {
+            vm.ClosePlaylistPickerCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void OnPickerRowMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement fe &&
+            fe.DataContext is PlaylistPickerItem item &&
+            DataContext is LibraryViewModel vm)
+        {
+            vm.TogglePickerItem(item);
+            e.Handled = true;
+        }
+    }
+
+    private void OnBatchAddToPlaylistClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement button || DataContext is not LibraryViewModel vm)
+            return;
+
+        if (!vm.HasSelectedSongs)
+            return;
+
+        var menu = new ContextMenu
+        {
+            Style = (Style)FindResource("GlowContextMenuStyle"),
+            PlacementTarget = button,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Top
+        };
+
+        var itemStyle = (Style)FindResource("GlowMenuItemStyle");
+        if (vm.Playlists.Count == 0)
+        {
+            menu.Items.Add(new MenuItem
+            {
+                Header = "（暂无自建歌单）",
+                IsEnabled = false,
+                Style = itemStyle
+            });
+            var createItem = new MenuItem
+            {
+                Header = "+ 新建歌单...",
+                Style = itemStyle
+            };
+            createItem.Click += (_, _) =>
+            {
+                vm.ExitMultiSelectMode();
+                vm.BeginCreatePlaylistCommand.Execute(null);
+            };
+            menu.Items.Add(createItem);
+        }
+        else
+        {
+            foreach (CustomPlaylist playlist in vm.Playlists)
+            {
+                CustomPlaylist targetPlaylist = playlist;
+                var sub = new MenuItem
+                {
+                    Header = $"{playlist.Name}（{playlist.SongPaths.Count}）",
+                    Style = itemStyle
+                };
+                sub.Click += (_, _) => vm.AddSelectedSongsToPlaylist(targetPlaylist);
+                menu.Items.Add(sub);
+            }
+        }
+
+        button.ContextMenu = menu;
+        menu.IsOpen = true;
     }
 
     private void OnArtistSongsDoubleClick(object sender, MouseButtonEventArgs e)
@@ -604,7 +700,17 @@ public partial class MusicLibraryView : UserControl
                 Style = itemStyle
             };
             CustomPlaylist targetPlaylist = playlist;
-            sub.Click += (_, _) => vm.AddSongToPlaylist(targetPlaylist, song);
+            sub.Click += (_, _) =>
+            {
+                if (vm.IsMultiSelectMode && song.IsMultiSelected && vm.SelectedSongCount > 1)
+                {
+                    vm.AddSelectedSongsToPlaylist(targetPlaylist);
+                }
+                else
+                {
+                    vm.AddSongToPlaylist(targetPlaylist, song);
+                }
+            };
             addToPlaylistItem.Items.Add(sub);
         }
     }

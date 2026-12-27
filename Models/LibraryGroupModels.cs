@@ -115,3 +115,22 @@ public sealed class SongRowPair
     public required LibrarySong Left { get; init; }
     public LibrarySong? Right { get; init; }
 }
+
+/// <summary>
+/// Lightweight selectable wrapper for quickly picking music library songs to add into a playlist.
+/// </summary>
+public sealed partial class PlaylistPickerItem : ObservableObject
+{
+    public required LibrarySong Song { get; init; }
+    public bool IsAlreadyInPlaylist { get; init; }
+    public bool CanSelect => !IsAlreadyInPlaylist;
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    public string DisplayTitle => Song.DisplayTitle;
+    public string DisplayArtist => Song.DisplayArtist;
+    public string DisplayAlbum => Song.DisplayAlbum;
+    public string DurationText => Song.DurationText;
+    public ImageSource? CoverThumbnail => Song.CoverThumbnail;
+}

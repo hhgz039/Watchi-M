@@ -50,9 +50,18 @@
                                 <Setter Property="Background" Value="{DynamicResource GlassCardHoverBrush}" />
                                 <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
                             </Trigger>
-                            <DataTrigger Binding="{Binding IsCurrentPlaying}" Value="True">
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsCurrentPlaying}" Value="True" />
+                                    <Condition Binding="{Binding DataContext.IsMultiSelectMode, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False" />
+                                </MultiDataTrigger.Conditions>
                                 <Setter Property="Background" Value="{DynamicResource PlayingRowGlowBrush}" />
                                 <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                            </MultiDataTrigger>
+                            <DataTrigger Binding="{Binding IsMultiSelected}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource PlayingRowGlowBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                <Setter Property="BorderThickness" Value="1.4" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -60,12 +69,41 @@
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="1.2*" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="60" />
                     </Grid.ColumnDefinitions>
 
+                    <!-- Multi-select checkbox (visible only in multi-select mode) -->
                     <Border Grid.Column="0"
+                            Width="18" Height="18"
+                            CornerRadius="9"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding DataContext.IsMultiSelectMode, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource GlassCardBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
+                                <Setter Property="BorderThickness" Value="1.3" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMultiSelected}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Path Data="M 1.5,5 L 4.2,7.8 L 9.5,2.2"
+                              Stroke="#FFFFFF"
+                              StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Width="10" Height="10" Stretch="Uniform"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Visibility="{Binding IsMultiSelected, Converter={StaticResource BoolToVis}}" />
+                    </Border>
+
+                    <Border Grid.Column="1"
                             Width="{DynamicResource LibThumbSize}" Height="{DynamicResource LibThumbSize}"
                             CornerRadius="10"
                             Background="{DynamicResource GlassPillBrush}"
@@ -84,7 +122,7 @@
                         </Grid>
                     </Border>
 
-                    <TextBlock Grid.Column="1"
+                    <TextBlock Grid.Column="2"
                                Text="{Binding DisplayTitle}"
                                FontSize="{DynamicResource LibBodyFontSize}"
                                Foreground="{DynamicResource TextPrimaryBrush}"
@@ -92,12 +130,12 @@
                                Margin="0,0,8,0"
                                VerticalAlignment="Center" />
 
-                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,8,0">
                         <TextBlock Text="{Binding DisplayArtist}" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{Binding DisplayAlbum}" FontSize="{DynamicResource LibMetaFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
-                    <TextBlock Grid.Column="3"
+                    <TextBlock Grid.Column="4"
                                Text="{Binding DurationText}"
                                FontSize="{DynamicResource LibMetaFontSize}"
                                Foreground="{DynamicResource TextSecondaryBrush}"
@@ -128,10 +166,19 @@
                                 <Setter Property="Background" Value="{DynamicResource GlassCardHoverBrush}" />
                                 <Setter Property="BorderBrush" Value="{DynamicResource GlassEdgeStartBrush}" />
                             </Trigger>
-                            <DataTrigger Binding="{Binding IsCurrentPlaying}" Value="True">
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsCurrentPlaying}" Value="True" />
+                                    <Condition Binding="{Binding DataContext.IsMultiSelectMode, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False" />
+                                </MultiDataTrigger.Conditions>
                                 <Setter Property="Background" Value="{DynamicResource PlayingRowGlowBrush}" />
                                 <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
                                 <Setter Property="BorderThickness" Value="1.4" />
+                            </MultiDataTrigger>
+                            <DataTrigger Binding="{Binding IsMultiSelected}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource PlayingRowGlowBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                <Setter Property="BorderThickness" Value="1.5" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -140,11 +187,40 @@
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
+                    <!-- Multi-select checkbox (visible only in multi-select mode) -->
                     <Border Grid.Column="0"
+                            Width="18" Height="18"
+                            CornerRadius="9"
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding DataContext.IsMultiSelectMode, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource GlassCardBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
+                                <Setter Property="BorderThickness" Value="1.3" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMultiSelected}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Path Data="M 1.5,5 L 4.2,7.8 L 9.5,2.2"
+                              Stroke="#FFFFFF"
+                              StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Width="10" Height="10" Stretch="Uniform"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Visibility="{Binding IsMultiSelected, Converter={StaticResource BoolToVis}}" />
+                    </Border>
+
+                    <Border Grid.Column="1"
                             Width="{DynamicResource LibThumbSize}" Height="{DynamicResource LibThumbSize}"
                             CornerRadius="10"
                             Background="{DynamicResource GlassPillBrush}"
@@ -163,7 +239,7 @@
                         </Grid>
                     </Border>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0">
                         <TextBlock Text="{Binding DisplayTitle}"
                                    FontSize="{DynamicResource LibBodyFontSize}"
                                    FontWeight="Medium"
@@ -179,7 +255,7 @@
                         </TextBlock>
                     </StackPanel>
 
-                    <TextBlock Grid.Column="2"
+                    <TextBlock Grid.Column="3"
                                Text="{Binding DurationText}"
                                FontSize="{DynamicResource LibMetaFontSize}"
                                Foreground="{DynamicResource TextSecondaryBrush}"
@@ -634,6 +710,51 @@
 
                             <StackPanel Orientation="Horizontal"
                                         Visibility="{Binding ShowSearchAndSort, Converter={StaticResource BoolToVis}}">
+                                <Button Height="30"
+                                        Padding="11,0"
+                                        Margin="0,0,6,0"
+                                        Cursor="Hand"
+                                        Command="{Binding ToggleMultiSelectModeCommand}"
+                                        Visibility="{Binding CanEnterMultiSelect, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="进入多选模式，批量将歌曲加入歌单">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="MultiBg"
+                                                    CornerRadius="15"
+                                                    Background="{DynamicResource GlassPillBrush}"
+                                                    BorderBrush="{DynamicResource GlassBorderBrush}"
+                                                    BorderThickness="1"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Path x:Name="MultiIcon"
+                                                          Data="M 1.5,5.2 L 4.2,8 L 9.5,2.2"
+                                                          Stroke="{DynamicResource TextBodyBrush}"
+                                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                          Width="10" Height="10" Stretch="Uniform"
+                                                          Margin="0,0,5,0"
+                                                          VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="MultiTxt"
+                                                               Text="多选"
+                                                               FontSize="{DynamicResource LibBodyFontSize}"
+                                                               Foreground="{DynamicResource TextBodyBrush}"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsMultiSelectMode}" Value="True">
+                                                    <Setter TargetName="MultiBg" Property="Background" Value="{DynamicResource PlayingRowGlowBrush}" />
+                                                    <Setter TargetName="MultiBg" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                                    <Setter TargetName="MultiIcon" Property="Stroke" Value="{DynamicResource PrimaryBrush}" />
+                                                    <Setter TargetName="MultiTxt" Property="Text" Value="退出多选" />
+                                                    <Setter TargetName="MultiTxt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                </DataTrigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="MultiBg" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
                                 <ComboBox MinWidth="118"
                                           Width="Auto"
                                           Style="{StaticResource GlowComboBoxStyle}"
@@ -729,6 +850,11 @@
                                                                 </StackPanel>
                                                             </Border>
                                                             <ControlTemplate.Triggers>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource PlayingRowGlowBrush}" />
+                                                                    <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                                                    <Setter TargetName="Bg" Property="BorderThickness" Value="1.3" />
+                                                                </DataTrigger>
                                                                 <Trigger Property="IsMouseOver" Value="True">
                                                                     <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
                                                                 </Trigger>
@@ -764,6 +890,13 @@
                                             <Button Content="取消" Height="24" Padding="10,0" Margin="4,0,0,0" Style="{StaticResource PanelPillButtonStyle}" Command="{Binding CancelCreatePlaylistCommand}" />
                                         </StackPanel>
                                     </Border>
+
+                                    <Button Content="+ 添加歌曲"
+                                            Margin="0,0,8,0"
+                                            Style="{StaticResource PrimaryActionButtonStyle}"
+                                            Command="{Binding OpenPlaylistPickerCommand}"
+                                            Visibility="{Binding HasSelectedPlaylist, Converter={StaticResource BoolToVis}}"
+                                            ToolTip="从音乐库快捷勾选歌曲加入当前歌单" />
 
                                     <Button Content="+ 新建歌单"
                                             Style="{StaticResource PanelPillButtonStyle}"
@@ -864,15 +997,83 @@
                                     </ListBox.ItemContainerStyle>
                                 </ListBox>
 
-                                <!-- Empty State -->
+                                <!-- Empty State: Library (All / Album detail) -->
                                 <StackPanel Grid.Row="1"
                                             VerticalAlignment="Center"
                                             HorizontalAlignment="Center"
-                                            Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                                            Visibility="{Binding IsLibraryEmpty, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="列表里还没有歌" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
                                     <TextBlock Text="选一个本地音乐文件夹，自动整理歌名、歌手与专辑封面" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,16" HorizontalAlignment="Center" />
                                     <Button Content="选择音乐文件夹" HorizontalAlignment="Center" Style="{StaticResource PrimaryActionButtonStyle}" Command="{Binding AddFolderCommand}" />
                                 </StackPanel>
+
+                                <!-- Empty State: Playlist (no folder picker; quick-add from Music Library) -->
+                                <StackPanel Grid.Row="1"
+                                            VerticalAlignment="Center"
+                                            HorizontalAlignment="Center"
+                                            Visibility="{Binding IsPlaylistEmpty, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{Binding PlaylistEmptyTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding PlaylistEmptySubtitle}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,16" HorizontalAlignment="Center" />
+                                    <Button Content="{Binding PlaylistEmptyActionText}" HorizontalAlignment="Center" Style="{StaticResource PrimaryActionButtonStyle}" Command="{Binding PlaylistEmptyPrimaryActionCommand}" />
+                                </StackPanel>
+
+                                <!-- Floating Multi-Select Action Bar -->
+                                <Border Grid.Row="1"
+                                        Panel.ZIndex="12"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Bottom"
+                                        Margin="0,0,0,14"
+                                        CornerRadius="20"
+                                        Background="{DynamicResource PopupSurfaceBrush}"
+                                        BorderBrush="{DynamicResource GlassEdgeGradientBrush}"
+                                        BorderThickness="1.2"
+                                        Padding="14,8"
+                                        Visibility="{Binding ShowMultiSelectBar, Converter={StaticResource BoolToVis}}">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="16" ShadowDepth="3" Color="#04060B" Opacity="0.28" />
+                                    </Border.Effect>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding MultiSelectCountText}"
+                                                   FontSize="{DynamicResource LibBodyFontSize}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,12,0" />
+                                        <Button Content="全选"
+                                                Height="26"
+                                                Padding="10,0"
+                                                Margin="0,0,6,0"
+                                                Style="{StaticResource PanelPillButtonStyle}"
+                                                Command="{Binding SelectAllDisplayedSongsCommand}" />
+                                        <Button Content="取消全选"
+                                                Height="26"
+                                                Padding="10,0"
+                                                Margin="0,0,8,0"
+                                                Style="{StaticResource PanelPillButtonStyle}"
+                                                Command="{Binding ClearSongSelectionCommand}" />
+                                        <Button Content="加入歌单 ▾"
+                                                Height="26"
+                                                Padding="12,0"
+                                                Margin="0,0,6,0"
+                                                IsEnabled="{Binding HasSelectedSongs}"
+                                                Click="OnBatchAddToPlaylistClick">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource PrimaryActionButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsEnabled" Value="False">
+                                                            <Setter Property="Opacity" Value="0.45" />
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                        <Button Content="完成"
+                                                Height="26"
+                                                Padding="10,0"
+                                                Style="{StaticResource PanelPillButtonStyle}"
+                                                Command="{Binding ToggleMultiSelectModeCommand}" />
+                                    </StackPanel>
+                                </Border>
 
                                 <!-- Floating Locate Current Playing Song Icon Button (Bottom-Right) -->
                                 <Button Grid.Row="1"
@@ -1212,6 +1413,355 @@
                         </Border>
                     </Grid>
                     </Grid>
+
+                    <!-- Transparent Hit-Test Backdrop for Quick Playlist Song Picker (no dark veil) -->
+                    <Border Grid.Row="2"
+                            Grid.RowSpan="3"
+                            Panel.ZIndex="24"
+                            CornerRadius="18"
+                            Background="#01000000"
+                            Visibility="{Binding IsPlaylistPickerOpen, Converter={StaticResource BoolToVis}}"
+                            MouseLeftButtonDown="OnPickerBackdropMouseLeftButtonDown" />
+
+                    <!-- Quick Add Songs to Playlist Modal -->
+                    <Border Grid.Row="2"
+                            Grid.RowSpan="3"
+                            Panel.ZIndex="25"
+                            Margin="24,10,24,12"
+                            MaxWidth="640"
+                            MaxHeight="520"
+                            CornerRadius="20"
+                            Background="{DynamicResource PopupSurfaceBrush}"
+                            BorderBrush="{DynamicResource GlassEdgeGradientBrush}"
+                            BorderThickness="1.2"
+                            Padding="16"
+                            Visibility="{Binding IsPlaylistPickerOpen, Converter={StaticResource BoolToVis}}">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="20" ShadowDepth="3" Color="#04060B" Opacity="0.20" />
+                        </Border.Effect>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="12" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Header -->
+                            <Grid Grid.Row="0">
+                                <TextBlock Text="{Binding PickerTitle}"
+                                           FontSize="{DynamicResource LibTitleFontSize}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Left"
+                                           TextTrimming="CharacterEllipsis" />
+                                <Button Style="{StaticResource CaptionCloseButtonStyle}"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Command="{Binding ClosePlaylistPickerCommand}"
+                                        ToolTip="关闭 (Esc)">
+                                    <Path Data="M 1.5,1.5 L 9.5,9.5 M 9.5,1.5 L 1.5,9.5"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.4" StrokeStartLineCap="Round"
+                                          Width="9" Height="9" Stretch="Uniform" />
+                                </Button>
+                            </Grid>
+
+                            <!-- Search + Filter Bar -->
+                            <Grid Grid.Row="2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0"
+                                        CornerRadius="15"
+                                        Background="{DynamicResource GlassPillBrush}"
+                                        BorderBrush="{DynamicResource GlassBorderBrush}"
+                                        BorderThickness="1"
+                                        Padding="10,0"
+                                        Height="30"
+                                        Margin="0,0,10,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Path Grid.Column="0"
+                                              Data="M 5,1 A 4,4 0 1 0 5,9 A 4,4 0 1 0 5,1 M 8.2,8.2 L 11,11"
+                                              Stroke="{DynamicResource TextSecondaryBrush}"
+                                              StrokeThickness="1.35" StrokeStartLineCap="Round"
+                                              Width="11" Height="11" Stretch="Uniform"
+                                              Margin="0,0,6,0"
+                                              VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1"
+                                                 Text="{Binding PlaylistPickerSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 FontFamily="{StaticResource AppFont}"
+                                                 FontSize="{DynamicResource LibBodyFontSize}"
+                                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                                 CaretBrush="{DynamicResource PrimaryBrush}"
+                                                 VerticalContentAlignment="Center" />
+                                        <TextBlock Grid.Column="1"
+                                                   Text="搜索歌曲 / 歌手 / 专辑"
+                                                   FontSize="{DynamicResource LibMetaFontSize}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   IsHitTestVisible="False">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding PlaylistPickerSearchQuery}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </Border>
+
+                                <CheckBox Grid.Column="1"
+                                          Margin="0,0,10,0"
+                                          VerticalAlignment="Center"
+                                          IsChecked="{Binding HideAlreadyInPlaylist, Mode=TwoWay}"
+                                          Style="{StaticResource GlowSwitchStyle}">
+                                    <TextBlock Text="隐藏已加入" FontSize="{DynamicResource LibMetaFontSize}" Foreground="{DynamicResource TextBodyBrush}" />
+                                </CheckBox>
+
+                                <Button Grid.Column="2"
+                                        Content="全选"
+                                        Height="26"
+                                        Padding="10,0"
+                                        Margin="0,0,6,0"
+                                        Style="{StaticResource PanelPillButtonStyle}"
+                                        Command="{Binding SelectAllPickerSongsCommand}" />
+                                <Button Grid.Column="3"
+                                        Content="取消全选"
+                                        Height="26"
+                                        Padding="10,0"
+                                        Style="{StaticResource PanelPillButtonStyle}"
+                                        Command="{Binding ClearPickerSelectionCommand}" />
+                            </Grid>
+
+                            <!-- Selectable Song List -->
+                            <Border Grid.Row="4"
+                                    CornerRadius="14"
+                                    Background="{DynamicResource GlassCardBrush}"
+                                    BorderBrush="{DynamicResource GlassBorderBrush}"
+                                    BorderThickness="1"
+                                    Padding="8">
+                                <Grid>
+                                    <ListBox ItemsSource="{Binding PickerSongs}"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                             ScrollViewer.CanContentScroll="True"
+                                             VirtualizingPanel.IsVirtualizing="True"
+                                             VirtualizingPanel.VirtualizationMode="Recycling">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                <Setter Property="Padding" Value="0" />
+                                                <Setter Property="Margin" Value="0,1" />
+                                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <ContentPresenter />
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type models:PlaylistPickerItem}">
+                                                <Border CornerRadius="10"
+                                                        Padding="8,6"
+                                                        Margin="0,1"
+                                                        Cursor="Hand"
+                                                        MouseLeftButtonUp="OnPickerRowMouseLeftButtonUp">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="Transparent" />
+                                                            <Setter Property="BorderBrush" Value="Transparent" />
+                                                            <Setter Property="BorderThickness" Value="1" />
+                                                            <Style.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource GlassPillBrush}" />
+                                                                </Trigger>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource PlayingRowGlowBrush}" />
+                                                                    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsAlreadyInPlaylist}" Value="True">
+                                                                    <Setter Property="Opacity" Value="0.58" />
+                                                                    <Setter Property="Cursor" Value="Arrow" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="46" />
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <!-- Checkbox circle -->
+                                                        <Border Grid.Column="0"
+                                                                Width="18" Height="18"
+                                                                CornerRadius="9"
+                                                                Margin="0,0,10,0"
+                                                                VerticalAlignment="Center">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="{DynamicResource GlassCardBrush}" />
+                                                                    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
+                                                                    <Setter Property="BorderThickness" Value="1.3" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                            <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+                                                                            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsAlreadyInPlaylist}" Value="True">
+                                                                            <Setter Property="Background" Value="{DynamicResource GlassPillActiveBrush}" />
+                                                                            <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <Path Data="M 1.5,5 L 4.2,7.8 L 9.5,2.2"
+                                                                  StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                                  Width="10" Height="10" Stretch="Uniform"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                <Path.Style>
+                                                                    <Style TargetType="Path">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                        <Setter Property="Stroke" Value="#FFFFFF" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding IsAlreadyInPlaylist}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                                <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Path.Style>
+                                                            </Path>
+                                                        </Border>
+
+                                                        <!-- Mini cover thumbnail -->
+                                                        <Border Grid.Column="1"
+                                                                Width="32" Height="32"
+                                                                CornerRadius="8"
+                                                                Margin="0,0,10,0"
+                                                                Background="{DynamicResource GlassPillBrush}"
+                                                                BorderBrush="{DynamicResource GlassBorderBrush}"
+                                                                BorderThickness="1"
+                                                                ClipToBounds="True">
+                                                            <Grid>
+                                                                <Path Data="M 7,2 L 7,12 A 2.5,2.2 0 1 1 5.5,10 L 5.5,3.5 L 13,2 L 13,10.5 A 2.5,2.2 0 1 1 11.5,8.5 L 11.5,1.2 Z"
+                                                                      Stroke="{DynamicResource TextSecondaryBrush}"
+                                                                      StrokeThickness="1.3"
+                                                                      Width="12" Height="12" Stretch="Uniform"
+                                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                <Image Source="{Binding Song.CoverThumbnail}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="Linear" />
+                                                            </Grid>
+                                                        </Border>
+
+                                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                            <TextBlock Text="{Binding DisplayTitle}"
+                                                                       FontSize="{DynamicResource LibBodyFontSize}"
+                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock FontSize="{DynamicResource LibMetaFontSize}"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       TextTrimming="CharacterEllipsis">
+                                                                <Run Text="{Binding DisplayArtist, Mode=OneWay}" />
+                                                                <Run Text=" · " />
+                                                                <Run Text="{Binding DisplayAlbum, Mode=OneWay}" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+
+                                                        <Border Grid.Column="3"
+                                                                CornerRadius="9"
+                                                                Padding="7,2"
+                                                                Margin="0,0,8,0"
+                                                                VerticalAlignment="Center"
+                                                                Background="{DynamicResource GlassPillBrush}"
+                                                                BorderBrush="{DynamicResource GlassBorderBrush}"
+                                                                BorderThickness="1"
+                                                                Visibility="{Binding IsAlreadyInPlaylist, Converter={StaticResource BoolToVis}}">
+                                                            <TextBlock Text="已加入" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                        </Border>
+
+                                                        <TextBlock Grid.Column="4"
+                                                                   Text="{Binding DurationText}"
+                                                                   FontSize="{DynamicResource LibMetaFontSize}"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                   HorizontalAlignment="Right"
+                                                                   VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+
+                                    <TextBlock Text="没有找到匹配的歌曲"
+                                               FontSize="{DynamicResource LibBodyFontSize}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Visibility="{Binding IsPickerEmpty, Converter={StaticResource BoolToVis}}" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Footer -->
+                            <Grid Grid.Row="6">
+                                <TextBlock Text="{Binding PickerSelectedSummaryText}"
+                                           FontSize="{DynamicResource LibBodyFontSize}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Left" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Content="取消"
+                                            Height="30"
+                                            Padding="14,0"
+                                            Margin="0,0,8,0"
+                                            Style="{StaticResource PanelPillButtonStyle}"
+                                            Command="{Binding ClosePlaylistPickerCommand}" />
+                                    <Button Content="{Binding PickerConfirmButtonText}"
+                                            Height="30"
+                                            Padding="16,0"
+                                            IsEnabled="{Binding CanConfirmPicker}"
+                                            Command="{Binding ConfirmAddPickerSongsCommand}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource PrimaryActionButtonStyle}">
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter Property="Opacity" Value="0.45" />
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
 
                     <!-- iOS Dimmed Backdrop Scrim (click outside Settings sheet to close) -->
                     <Border x:Name="SettingsBackdropMask"

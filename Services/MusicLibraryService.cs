@@ -916,26 +916,45 @@ public sealed class MusicLibraryService
 
     public void AddSongToPlaylist(CustomPlaylist playlist, LibrarySong song)
     {
-        string full = song.NormalizedPath;
-        if (string.IsNullOrEmpty(full))
-            return;
+        _ = AddSongsToPlaylist(playlist, [song]);
+    }
 
-        bool added = false;
+    public int AddSongsToPlaylist(CustomPlaylist playlist, IEnumerable<LibrarySong> songs)
+    {
+        int addedCount = 0;
         lock (_dataMutationLock)
         {
-            if (!playlist.SongPaths.Any(
-                p => TryNormalizePath(p, out string normalized) &&
-                     string.Equals(normalized, full, StringComparison.OrdinalIgnoreCase)))
+            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string p in playlist.SongPaths)
             {
-                playlist.SongPaths.Add(full);
-                added = true;
+                if (TryNormalizePath(p, out string normalized))
+                {
+                    existing.Add(normalized);
+                }
+            }
+
+            foreach (LibrarySong song in songs)
+            {
+                string full = song.NormalizedPath;
+                if (!string.IsNullOrEmpty(full) && existing.Add(full))
+                {
+                    playlist.SongPaths.Add(full);
+                    addedCount++;
+                }
+            }
+
+            if (addedCount > 0)
+            {
                 Interlocked.Increment(ref _dataVersion);
             }
         }
-        if (added)
+
+        if (addedCount > 0)
         {
             Save();
         }
+
+        return addedCount;
     }
 
     public void RemoveSongFromPlaylist(CustomPlaylist playlist, LibrarySong song)

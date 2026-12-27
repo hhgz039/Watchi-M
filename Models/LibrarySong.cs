@@ -60,6 +60,10 @@ public partial class LibrarySong : ObservableObject
     [property: JsonIgnore]
     private bool _isCurrentPlaying;
 
+    [ObservableProperty]
+    [property: JsonIgnore]
+    private bool _isMultiSelected;
+
     [JsonIgnore]
     public string NormalizedPath
     {

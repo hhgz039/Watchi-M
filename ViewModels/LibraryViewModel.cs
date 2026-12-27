@@ -34,6 +34,9 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     public BatchObservableCollection<ArtistGroup> ArtistGroups { get; } = [];
     public BatchObservableCollection<AlbumGroup> AlbumGroups { get; } = [];
     public BatchObservableCollection<AlbumRowGroup> AlbumRows { get; } = [];
+    public BatchObservableCollection<PlaylistPickerItem> PickerSongs { get; } = [];
+
+    private List<PlaylistPickerItem> _allPickerItems = [];
 
     public IReadOnlyList<LibrarySortOption> SortOptions { get; } =
     [
@@ -61,6 +64,10 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsAlbumDetailVisible))]
     [NotifyPropertyChangedFor(nameof(ShowSearchAndSort))]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    [NotifyPropertyChangedFor(nameof(IsPlaylistEmpty))]
+    [NotifyPropertyChangedFor(nameof(IsLibraryEmpty))]
+    [NotifyPropertyChangedFor(nameof(CanEnterMultiSelect))]
+    [NotifyPropertyChangedFor(nameof(ShowMultiSelectBar))]
     private LibrarySegment _activeSegment = LibrarySegment.All;
 
     [ObservableProperty]
@@ -86,6 +93,11 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HeaderTitle))]
+    [NotifyPropertyChangedFor(nameof(HasSelectedPlaylist))]
+    [NotifyPropertyChangedFor(nameof(PlaylistEmptyTitle))]
+    [NotifyPropertyChangedFor(nameof(PlaylistEmptySubtitle))]
+    [NotifyPropertyChangedFor(nameof(PlaylistEmptyActionText))]
+    [NotifyPropertyChangedFor(nameof(PickerTitle))]
     private CustomPlaylist? _selectedPlaylist;
 
     [ObservableProperty]
@@ -97,11 +109,39 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsAlbumsGridVisible))]
     [NotifyPropertyChangedFor(nameof(IsAlbumDetailVisible))]
     [NotifyPropertyChangedFor(nameof(IsSongListVisible))]
+    [NotifyPropertyChangedFor(nameof(CanEnterMultiSelect))]
+    [NotifyPropertyChangedFor(nameof(ShowMultiSelectBar))]
     private AlbumGroup? _selectedAlbum;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    [NotifyPropertyChangedFor(nameof(IsPlaylistEmpty))]
+    [NotifyPropertyChangedFor(nameof(IsLibraryEmpty))]
     private bool _isScanning;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowMultiSelectBar))]
+    private bool _isMultiSelectMode;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MultiSelectCountText))]
+    [NotifyPropertyChangedFor(nameof(HasSelectedSongs))]
+    private int _selectedSongCount;
+
+    [ObservableProperty]
+    private bool _isPlaylistPickerOpen;
+
+    [ObservableProperty]
+    private string _playlistPickerSearchQuery = string.Empty;
+
+    [ObservableProperty]
+    private bool _hideAlreadyInPlaylist;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PickerConfirmButtonText))]
+    [NotifyPropertyChangedFor(nameof(CanConfirmPicker))]
+    [NotifyPropertyChangedFor(nameof(PickerSelectedSummaryText))]
+    private int _pickerSelectedCount;
 
     [ObservableProperty]
     private string _scanStatusText = string.Empty;
@@ -148,10 +188,29 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         }
     }
 
+    public bool HasSelectedPlaylist => SelectedPlaylist != null;
+    public bool CanEnterMultiSelect => IsSongListVisible && DisplayedSongs.Count > 0;
+    public bool ShowMultiSelectBar => IsMultiSelectMode && IsSongListVisible;
+    public bool HasSelectedSongs => SelectedSongCount > 0;
+    public string MultiSelectCountText => $"已选 {SelectedSongCount} 首";
+    public string PickerTitle => SelectedPlaylist != null ? $"添加歌曲到「{SelectedPlaylist.Name}」" : "添加歌曲到歌单";
+    public string PickerConfirmButtonText => PickerSelectedCount > 0 ? $"加入歌单 ({PickerSelectedCount})" : "加入歌单";
+    public string PickerSelectedSummaryText => $"已选 {PickerSelectedCount} 首";
+    public bool CanConfirmPicker => PickerSelectedCount > 0 && SelectedPlaylist != null;
+    public bool IsPickerEmpty => IsPlaylistPickerOpen && PickerSongs.Count == 0;
+    public string PlaylistEmptyTitle => SelectedPlaylist != null ? "这个歌单还没有歌" : "还没有创建歌单";
+    public string PlaylistEmptySubtitle => SelectedPlaylist != null
+        ? "从音乐库中快捷勾选歌曲加入当前歌单"
+        : "先新建一个歌单，再从音乐库中挑选喜欢的歌曲";
+    public string PlaylistEmptyActionText => SelectedPlaylist != null ? "+ 从音乐库添加歌曲" : "+ 新建歌单";
+
     public bool IsEmpty => !IsScanning &&
                            ((IsArtistsViewVisible && ArtistGroups.Count == 0) ||
                             (IsAlbumsGridVisible && AlbumGroups.Count == 0) ||
                             (IsSongListVisible && DisplayedSongs.Count == 0));
+
+    public bool IsPlaylistEmpty => IsEmpty && ActiveSegment == LibrarySegment.Playlists;
+    public bool IsLibraryEmpty => IsEmpty && ActiveSegment != LibrarySegment.Playlists;
 
     public LibraryViewModel(
         MusicLibraryService libraryService,
@@ -360,6 +419,11 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         if (ActiveSegment == LibrarySegment.Artists && SelectedArtist == null && ArtistGroups.Count > 0)
         {
             SelectedArtist = ArtistGroups[0];
+        }
+
+        if (IsMultiSelectMode)
+        {
+            ExitMultiSelectMode();
         }
 
         RefreshDisplayedSongs();
@@ -613,10 +677,12 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         if (ActiveSegment == LibrarySegment.Playlists && SelectedPlaylist != null)
         {
             _libraryService.RemoveSongFromPlaylist(SelectedPlaylist, song);
+            RefreshPlaylistChipCounts();
         }
         else
         {
             _libraryService.RemoveSongFromLibrary(song);
+            RefreshPlaylistChipCounts();
         }
 
         RefreshAllViews();
@@ -624,10 +690,279 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
 
     public void AddSongToPlaylist(CustomPlaylist playlist, LibrarySong song)
     {
-        _libraryService.AddSongToPlaylist(playlist, song);
+        AddSongsToPlaylist(playlist, [song]);
+    }
+
+    public int AddSongsToPlaylist(CustomPlaylist playlist, IEnumerable<LibrarySong> songs)
+    {
+        int added = _libraryService.AddSongsToPlaylist(playlist, songs);
+        RefreshPlaylistChipCounts();
         if (ActiveSegment == LibrarySegment.Playlists && ReferenceEquals(SelectedPlaylist, playlist))
         {
             RefreshDisplayedSongs();
+        }
+        return added;
+    }
+
+    public void AddSelectedSongsToPlaylist(CustomPlaylist playlist)
+    {
+        List<LibrarySong> selected = GetSelectedSongs();
+        if (selected.Count == 0)
+            return;
+
+        int added = AddSongsToPlaylist(playlist, selected);
+        ExitMultiSelectMode();
+        _mainViewModel.ShowTransientNotification(
+            added > 0
+                ? $"已向「{playlist.Name}」加入 {added} 首歌曲"
+                : $"所选歌曲已全部在「{playlist.Name}」中");
+    }
+
+    public List<LibrarySong> GetSelectedSongs()
+    {
+        var result = new List<LibrarySong>(Math.Max(0, SelectedSongCount));
+        foreach (LibrarySong song in DisplayedSongs)
+        {
+            if (song.IsMultiSelected)
+            {
+                result.Add(song);
+            }
+        }
+        return result;
+    }
+
+    [RelayCommand]
+    private void ToggleMultiSelectMode()
+    {
+        if (IsMultiSelectMode)
+        {
+            ExitMultiSelectMode();
+            return;
+        }
+
+        if (!CanEnterMultiSelect)
+            return;
+
+        ClearSongSelection();
+        IsMultiSelectMode = true;
+    }
+
+    public void ExitMultiSelectMode()
+    {
+        ClearSongSelection();
+        IsMultiSelectMode = false;
+    }
+
+    public void ToggleSongSelection(LibrarySong song)
+    {
+        song.IsMultiSelected = !song.IsMultiSelected;
+        SelectedSongCount = DisplayedSongs.Count(s => s.IsMultiSelected);
+    }
+
+    [RelayCommand]
+    private void SelectAllDisplayedSongs()
+    {
+        foreach (LibrarySong song in DisplayedSongs)
+        {
+            song.IsMultiSelected = true;
+        }
+        SelectedSongCount = DisplayedSongs.Count;
+    }
+
+    [RelayCommand]
+    private void ClearSongSelection()
+    {
+        foreach (LibrarySong song in _libraryService.Data.Songs)
+        {
+            song.IsMultiSelected = false;
+        }
+        foreach (LibrarySong song in DisplayedSongs)
+        {
+            song.IsMultiSelected = false;
+        }
+        foreach (SongRowPair row in DisplayedSongRows)
+        {
+            row.Left.IsMultiSelected = false;
+            if (row.Right != null)
+            {
+                row.Right.IsMultiSelected = false;
+            }
+        }
+        SelectedSongCount = 0;
+    }
+
+    [RelayCommand]
+    private void PlaylistEmptyPrimaryAction()
+    {
+        if (SelectedPlaylist != null)
+        {
+            OpenPlaylistPicker();
+        }
+        else
+        {
+            BeginCreatePlaylist();
+        }
+    }
+
+    [RelayCommand]
+    private void OpenPlaylistPicker()
+    {
+        if (SelectedPlaylist == null)
+        {
+            BeginCreatePlaylist();
+            return;
+        }
+
+        if (_libraryService.Data.Songs.Count == 0)
+        {
+            _mainViewModel.ShowTransientNotification("音乐库还没有歌曲，请先点击右上角「+ 添加文件夹」导入音乐");
+            return;
+        }
+
+        IsSettingsSelected = false;
+        var existingPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string p in SelectedPlaylist.SongPaths)
+        {
+            if (MusicLibraryService.TryNormalizePath(p, out string normalized))
+            {
+                existingPaths.Add(normalized);
+            }
+        }
+
+        _allPickerItems = SortSongs(_libraryService.Data.Songs)
+            .Select(song => new PlaylistPickerItem
+            {
+                Song = song,
+                IsAlreadyInPlaylist = !string.IsNullOrEmpty(song.NormalizedPath) &&
+                                      existingPaths.Contains(song.NormalizedPath)
+            })
+            .ToList();
+
+        PlaylistPickerSearchQuery = string.Empty;
+        HideAlreadyInPlaylist = false;
+        PickerSelectedCount = 0;
+        RefreshPickerSongs();
+        IsPlaylistPickerOpen = true;
+        OnPropertyChanged(nameof(PickerTitle));
+        OnPropertyChanged(nameof(IsPickerEmpty));
+    }
+
+    [RelayCommand]
+    private void ClosePlaylistPicker()
+    {
+        IsPlaylistPickerOpen = false;
+        _allPickerItems = [];
+        PickerSongs.ReplaceAll(Array.Empty<PlaylistPickerItem>());
+        PickerSelectedCount = 0;
+        OnPropertyChanged(nameof(IsPickerEmpty));
+    }
+
+    public void TogglePickerItem(PlaylistPickerItem item)
+    {
+        if (item.IsAlreadyInPlaylist)
+            return;
+
+        item.IsSelected = !item.IsSelected;
+        PickerSelectedCount = _allPickerItems.Count(i => i.IsSelected && !i.IsAlreadyInPlaylist);
+    }
+
+    [RelayCommand]
+    private void SelectAllPickerSongs()
+    {
+        foreach (PlaylistPickerItem item in PickerSongs)
+        {
+            if (!item.IsAlreadyInPlaylist)
+            {
+                item.IsSelected = true;
+            }
+        }
+        PickerSelectedCount = _allPickerItems.Count(i => i.IsSelected && !i.IsAlreadyInPlaylist);
+    }
+
+    [RelayCommand]
+    private void ClearPickerSelection()
+    {
+        foreach (PlaylistPickerItem item in _allPickerItems)
+        {
+            item.IsSelected = false;
+        }
+        foreach (PlaylistPickerItem item in PickerSongs)
+        {
+            item.IsSelected = false;
+        }
+        PickerSelectedCount = 0;
+    }
+
+    [RelayCommand]
+    private void ConfirmAddPickerSongs()
+    {
+        if (SelectedPlaylist == null)
+            return;
+
+        List<LibrarySong> songsToAdd = _allPickerItems
+            .Where(i => i.IsSelected && !i.IsAlreadyInPlaylist)
+            .Select(i => i.Song)
+            .ToList();
+
+        if (songsToAdd.Count == 0)
+            return;
+
+        CustomPlaylist target = SelectedPlaylist;
+        int added = AddSongsToPlaylist(target, songsToAdd);
+        ClosePlaylistPicker();
+        _mainViewModel.ShowTransientNotification(
+            added > 0
+                ? $"已向「{target.Name}」加入 {added} 首歌曲"
+                : $"所选歌曲已全部在「{target.Name}」中");
+    }
+
+    partial void OnPlaylistPickerSearchQueryChanged(string value)
+    {
+        if (IsPlaylistPickerOpen)
+        {
+            RefreshPickerSongs();
+        }
+    }
+
+    partial void OnHideAlreadyInPlaylistChanged(bool value)
+    {
+        if (IsPlaylistPickerOpen)
+        {
+            RefreshPickerSongs();
+        }
+    }
+
+    private void RefreshPickerSongs()
+    {
+        string query = PlaylistPickerSearchQuery.Trim();
+        IEnumerable<PlaylistPickerItem> filtered = _allPickerItems;
+        if (HideAlreadyInPlaylist)
+        {
+            filtered = filtered.Where(i => !i.IsAlreadyInPlaylist);
+        }
+
+        if (!string.IsNullOrEmpty(query))
+        {
+            filtered = filtered.Where(i =>
+                i.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                i.DisplayArtist.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                i.DisplayAlbum.Contains(query, StringComparison.OrdinalIgnoreCase));
+        }
+
+        PickerSongs.ReplaceAll(filtered.ToList());
+        OnPropertyChanged(nameof(IsPickerEmpty));
+    }
+
+    private void RefreshPlaylistChipCounts()
+    {
+        System.Windows.Data.CollectionViewSource.GetDefaultView(Playlists)?.Refresh();
+    }
+
+    partial void OnSelectedPlaylistChanged(CustomPlaylist? value)
+    {
+        foreach (CustomPlaylist p in Playlists)
+        {
+            p.IsSelected = ReferenceEquals(p, value);
         }
     }
 
@@ -807,8 +1142,15 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         RebuildDisplayedSongRows(sorted);
 
         SyncPlayingHighlight();
+        if (IsMultiSelectMode)
+        {
+            SelectedSongCount = DisplayedSongs.Count(s => s.IsMultiSelected);
+        }
         OnPropertyChanged(nameof(SongCountText));
         OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(IsPlaylistEmpty));
+        OnPropertyChanged(nameof(IsLibraryEmpty));
+        OnPropertyChanged(nameof(CanEnterMultiSelect));
     }
 
     private void RebuildDisplayedSongRows(IReadOnlyList<LibrarySong> songs)

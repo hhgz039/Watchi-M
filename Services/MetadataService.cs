@@ -19,11 +19,75 @@ namespace WatchiM.Services;
 public sealed class MetadataService
 {
     public const int LibraryCoverPixelWidth = 320;
+    private static readonly Lazy<ImageSource?> AppIconCoverLazy = new(LoadAppIconCover);
     private static readonly object CacheWriteGate = new();
     private static readonly ConcurrentDictionary<string, WeakReference<ImageSource>> ThumbnailCache =
         new(StringComparer.OrdinalIgnoreCase);
     private static readonly SemaphoreSlim ThumbnailDecodeGate = new(4, 4);
     private static int _thumbnailCacheOps;
+
+    /// <summary>
+    /// Shared frozen high-resolution application icon used as fallback cover art when a song has no embedded cover.
+    /// </summary>
+    public static ImageSource? AppIconCover => AppIconCoverLazy.Value;
+
+    private static ImageSource? LoadAppIconCover()
+    {
+        try
+        {
+            string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "watchi_m.ico");
+            if (File.Exists(iconPath))
+            {
+                using var fs = new FileStream(iconPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                BitmapSource? frame = DecodeBestIconFrame(fs);
+                if (frame != null)
+                    return frame;
+            }
+
+            var uri = new Uri("pack://application:,,,/Assets/watchi_m.ico", UriKind.Absolute);
+            var streamInfo = Application.GetResourceStream(uri);
+            if (streamInfo != null)
+            {
+                using Stream stream = streamInfo.Stream;
+                return DecodeBestIconFrame(stream);
+            }
+        }
+        catch
+        {
+            // Keep null fallback if the application icon cannot be decoded.
+        }
+
+        return null;
+    }
+
+    private static BitmapSource? DecodeBestIconFrame(Stream stream)
+    {
+        var decoder = BitmapDecoder.Create(
+            stream,
+            BitmapCreateOptions.PreservePixelFormat,
+            BitmapCacheOption.OnLoad);
+
+        BitmapFrame? best = decoder.Frames
+            .OrderByDescending(f => f.PixelWidth * f.PixelHeight)
+            .FirstOrDefault();
+        if (best == null)
+            return null;
+
+        // Materialize into a standalone Bgra32 WriteableBitmap/BitmapSource so the frame is fully independent of the stream.
+        var converted = best.Format == PixelFormats.Bgra32
+            ? (BitmapSource)best
+            : new FormatConvertedBitmap(best, PixelFormats.Bgra32, null, 0);
+        int w = converted.PixelWidth;
+        int h = converted.PixelHeight;
+        int stride = w * 4;
+        byte[] pixels = new byte[stride * h];
+        converted.CopyPixels(pixels, stride, 0);
+
+        BitmapSource standalone = BitmapSource.Create(
+            w, h, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+        standalone.Freeze();
+        return standalone;
+    }
 
     public TrackItem ReadTrackMetadata(string filePath)
     {
@@ -160,13 +224,13 @@ public sealed class MetadataService
             using var file = TagLib.File.Create(filePath);
             var pic = file.Tag.Pictures.FirstOrDefault();
             if (pic?.Data?.Data == null || pic.Data.Data.Length == 0)
-                return null;
+                return AppIconCover;
 
-            return DecodeImageBytes(pic.Data.Data, 360);
+            return DecodeImageBytes(pic.Data.Data, 360) ?? AppIconCover;
         }
         catch
         {
-            return null;
+            return AppIconCover;
         }
     }
 
@@ -255,7 +319,7 @@ public sealed class MetadataService
             return existing;
 
         if (string.IsNullOrWhiteSpace(cachePath))
-            return null;
+            return AppIconCover;
 
         if (TryGetCachedThumbnail(cachePath, out ImageSource? memCached) && memCached != null)
         {
@@ -269,7 +333,8 @@ public sealed class MetadataService
             string pathSnapshot = cachePath;
             RequestThumbnailAsync(pathSnapshot, loaded =>
             {
-                if (loaded == null)
+                ImageSource? resolved = loaded ?? AppIconCover;
+                if (resolved == null)
                 {
                     completeLoad(null);
                     return;
@@ -280,11 +345,11 @@ public sealed class MetadataService
                 {
                     _ = dispatcher.BeginInvoke(
                         DispatcherPriority.Background,
-                        new Action(() => completeLoad(loaded)));
+                        new Action(() => completeLoad(resolved)));
                 }
                 else
                 {
-                    completeLoad(loaded);
+                    completeLoad(resolved);
                 }
             });
         }
