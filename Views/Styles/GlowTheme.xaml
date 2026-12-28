@@ -492,10 +492,10 @@
     <!-- Panel Top Tab RadioButton -->
     <Style x:Key="PanelTabButtonStyle" TargetType="RadioButton">
         <Setter Property="Height" Value="30" />
-        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="Padding" Value="11,0" />
         <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="{DynamicResource LibBodyFontSize}" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
