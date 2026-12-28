@@ -36,6 +36,7 @@ public sealed class AppSettings
     public LyricDisplayMode LyricDisplayMode { get; set; } = LyricDisplayMode.Classic;
     public double Lyrics3DAngle { get; set; } = 38.0;
     public bool IsLyricContrastBoostEnabled { get; set; } = true;
+    public double LyricOutlineStrength { get; set; } = 40.0;
     public VinylSpindleMode VinylSpindleMode { get; set; } = VinylSpindleMode.FrostedCap;
     public bool IsSpindleSmartAvoidanceEnabled { get; set; } = true;
     public bool IsVinyl3DTiltEnabled { get; set; }
@@ -50,6 +51,7 @@ public sealed class AppSettings
     public double LibraryHeight { get; set; } = 580;
     public double LibraryFontSize { get; set; } = 13.0;
     public bool IsDarkTheme { get; set; }
+    public double GlassOpacityPercent { get; set; } = 70.0;
     public LibrarySortMode LibrarySortMode { get; set; } = LibrarySortMode.AddedDate;
     public bool LibrarySortDescending { get; set; } = true;
     public LibraryLayoutMode LibraryLayoutMode { get; set; } = LibraryLayoutMode.TwoColumn;

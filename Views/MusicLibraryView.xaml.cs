@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using WatchiM.Models;
 using WatchiM.Services;
 using WatchiM.ViewModels;
@@ -29,7 +30,7 @@ public partial class MusicLibraryView : UserControl
     private const int SettingsOpenDurationMs = 320;
     private const int SettingsCloseDurationMs = 220;
     private const double BgRecedeScale = 0.97;
-    private const double BgMaskMaxOpacity = 0.18;
+    private const double BgBlurTargetRadius = 18.0;
     private const double SheetOpenStartScale = 0.92;
     private const double SheetOpenStartOffsetY = 24.0;
     private const double SheetCloseEndScale = 0.94;
@@ -46,18 +47,18 @@ public partial class MusicLibraryView : UserControl
     public event EventHandler? MaximizeRequested;
     public event EventHandler? CloseRequested;
 
-    private Window? _hostWindow;
     private bool _isSettingsButtonPressed;
     private int _settingsAnimVersion;
+    private int _pickerAnimVersion;
+    private BlurEffect? _libraryBlurEffect;
     private LibrarySegment _lastSegment = LibrarySegment.All;
     private AlbumGroup? _lastSelectedAlbum;
+    private CustomPlaylist? _lastSelectedPlaylist;
 
     public MusicLibraryView()
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        Loaded += OnLoaded;
-        Unloaded += OnUnloaded;
     }
 
     private static KeySpline CreateFrozenSpline(double x1, double y1, double x2, double y2)
@@ -67,54 +68,48 @@ public partial class MusicLibraryView : UserControl
         return spline;
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Handles unified back navigation (Esc / mouse side Back button):
+    /// Inline edit -> Picker -> Multi-select -> Settings -> Album detail -> Player view.
+    /// </summary>
+    public bool TryNavigateBack()
     {
-        Window? host = Window.GetWindow(this);
-        if (!ReferenceEquals(host, _hostWindow))
+        if (!IsVisible || DataContext is not LibraryViewModel vm)
+            return false;
+
+        if (vm.IsCreatingPlaylist)
         {
-            DetachHostKeyHook();
-            _hostWindow = host;
-            if (_hostWindow != null)
-            {
-                _hostWindow.PreviewKeyDown += OnHostWindowPreviewKeyDown;
-            }
+            vm.CancelCreatePlaylistCommand.Execute(null);
+            return true;
         }
-    }
-
-    private void OnUnloaded(object sender, RoutedEventArgs e)
-    {
-        DetachHostKeyHook();
-    }
-
-    private void DetachHostKeyHook()
-    {
-        if (_hostWindow != null)
+        if (vm.SettingsPanel.IsCreatingPreset)
         {
-            _hostWindow.PreviewKeyDown -= OnHostWindowPreviewKeyDown;
-            _hostWindow = null;
+            vm.SettingsPanel.CancelSaveCustomPresetCommand.Execute(null);
+            return true;
         }
-    }
-
-    private void OnHostWindowPreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Escape || !IsVisible || DataContext is not LibraryViewModel vm)
-            return;
-
         if (vm.IsPlaylistPickerOpen)
         {
             vm.ClosePlaylistPickerCommand.Execute(null);
-            e.Handled = true;
+            return true;
         }
-        else if (vm.IsMultiSelectMode)
+        if (vm.IsMultiSelectMode)
         {
             vm.ExitMultiSelectMode();
-            e.Handled = true;
+            return true;
         }
-        else if (vm.IsSettingsSelected)
+        if (vm.IsSettingsSelected)
         {
             vm.IsSettingsSelected = false;
-            e.Handled = true;
+            return true;
         }
+        if (vm.ActiveSegment == LibrarySegment.Albums && vm.SelectedAlbum != null)
+        {
+            vm.SelectedAlbum = null;
+            return true;
+        }
+
+        vm.BackToPlayerCommand.Execute(null);
+        return true;
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -123,15 +118,19 @@ public partial class MusicLibraryView : UserControl
         {
             oldVm.PropertyChanged -= OnViewModelPropertyChanged;
             oldVm.ScrollToSongRequested -= OnScrollToSongRequested;
+            oldVm.PlaylistSongsAddedRequested -= OnPlaylistSongsAddedRequested;
         }
         if (e.NewValue is LibraryViewModel newVm)
         {
             newVm.PropertyChanged += OnViewModelPropertyChanged;
             newVm.ScrollToSongRequested += OnScrollToSongRequested;
+            newVm.PlaylistSongsAddedRequested += OnPlaylistSongsAddedRequested;
             _lastSegment = newVm.ActiveSegment;
             _lastSelectedAlbum = newVm.SelectedAlbum;
+            _lastSelectedPlaylist = newVm.SelectedPlaylist;
             AnimateSegmentIndicator(newVm.ActiveSegment, animate: false);
             AnimateSettingsPanel(newVm.IsSettingsSelected, animate: false);
+            AnimatePlaylistPicker(newVm.IsPlaylistPickerOpen, animate: false);
         }
     }
 
@@ -159,6 +158,24 @@ public partial class MusicLibraryView : UserControl
             {
                 AnimateLibraryContentTransition(opening ? 1 : -1);
             }
+        }
+        else if (e.PropertyName == nameof(LibraryViewModel.SelectedPlaylist))
+        {
+            CustomPlaylist? previous = _lastSelectedPlaylist;
+            _lastSelectedPlaylist = vm.SelectedPlaylist;
+            if (vm.ActiveSegment == LibrarySegment.Playlists &&
+                vm.SelectedPlaylist != null &&
+                !ReferenceEquals(previous, vm.SelectedPlaylist))
+            {
+                int oldIdx = previous != null ? vm.Playlists.IndexOf(previous) : -1;
+                int newIdx = vm.Playlists.IndexOf(vm.SelectedPlaylist);
+                int direction = (oldIdx >= 0 && newIdx >= 0 && newIdx < oldIdx) ? -1 : 1;
+                AnimatePlaylistContentTransition(direction);
+            }
+        }
+        else if (e.PropertyName == nameof(LibraryViewModel.IsPlaylistPickerOpen))
+        {
+            AnimatePlaylistPicker(vm.IsPlaylistPickerOpen, animate: true);
         }
         else if (e.PropertyName == nameof(LibraryViewModel.SelectedArtist) && vm.ActiveSegment == LibrarySegment.Artists)
         {
@@ -237,15 +254,26 @@ public partial class MusicLibraryView : UserControl
         }
     }
 
+    private BlurEffect EnsureLibraryBlurEffect()
+    {
+        return _libraryBlurEffect ??= new BlurEffect
+        {
+            KernelType = KernelType.Gaussian,
+            RenderingBias = RenderingBias.Performance,
+            Radius = 0.0
+        };
+    }
+
     private void AnimateSettingsPanel(bool open, bool animate)
     {
         int version = ++_settingsAnimVersion;
+        bool useBlur = ShaderAccelerationService.Instance.IsEnabled;
 
         if (!animate)
         {
             LibraryMainScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
             LibraryMainScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            SettingsBackdropMask.BeginAnimation(OpacityProperty, null);
+            _libraryBlurEffect?.BeginAnimation(BlurEffect.RadiusProperty, null);
             SettingsPanelScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
             SettingsPanelScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
             SettingsPanelTranslate.BeginAnimation(TranslateTransform.YProperty, null);
@@ -253,9 +281,18 @@ public partial class MusicLibraryView : UserControl
 
             LibraryMainScale.ScaleX = open ? BgRecedeScale : 1.0;
             LibraryMainScale.ScaleY = open ? BgRecedeScale : 1.0;
+            if (open && useBlur)
+            {
+                BlurEffect blur = EnsureLibraryBlurEffect();
+                blur.Radius = BgBlurTargetRadius;
+                LibraryMainLayer.Effect = blur;
+            }
+            else
+            {
+                LibraryMainLayer.Effect = null;
+            }
             LibraryMainLayer.IsHitTestVisible = !open;
 
-            SettingsBackdropMask.Opacity = open ? BgMaskMaxOpacity : 0.0;
             SettingsBackdropMask.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             SettingsBackdropMask.IsHitTestVisible = open;
 
@@ -274,7 +311,6 @@ public partial class MusicLibraryView : UserControl
             bool wasCollapsed = SettingsOverlayPanel.Visibility != Visibility.Visible;
             if (wasCollapsed)
             {
-                SettingsBackdropMask.Opacity = 0.0;
                 SettingsOverlayPanel.Opacity = 0.0;
                 SettingsPanelScale.ScaleX = SheetOpenStartScale;
                 SettingsPanelScale.ScaleY = SheetOpenStartScale;
@@ -293,10 +329,22 @@ public partial class MusicLibraryView : UserControl
             BeginSplineAnimation(LibraryMainScale, ScaleTransform.ScaleXProperty, BgRecedeScale, openDuration);
             BeginSplineAnimation(LibraryMainScale, ScaleTransform.ScaleYProperty, BgRecedeScale, openDuration);
 
-            SettingsBackdropMask.BeginAnimation(
-                OpacityProperty,
-                new DoubleAnimation(BgMaskMaxOpacity, openDuration) { EasingFunction = fadeEase },
-                HandoffBehavior.SnapshotAndReplace);
+            if (useBlur)
+            {
+                BlurEffect blur = EnsureLibraryBlurEffect();
+                if (wasCollapsed || !ReferenceEquals(LibraryMainLayer.Effect, blur))
+                {
+                    blur.Radius = 0.0;
+                    LibraryMainLayer.Effect = blur;
+                }
+                var blurIn = new DoubleAnimation(BgBlurTargetRadius, TimeSpan.FromMilliseconds(260)) { EasingFunction = fadeEase };
+                ShaderAccelerationService.ConfigureTimeline(blurIn);
+                blur.BeginAnimation(BlurEffect.RadiusProperty, blurIn, HandoffBehavior.SnapshotAndReplace);
+            }
+            else
+            {
+                LibraryMainLayer.Effect = null;
+            }
 
             BeginSplineAnimation(SettingsPanelScale, ScaleTransform.ScaleXProperty, 1.0, openDuration);
             BeginSplineAnimation(SettingsPanelScale, ScaleTransform.ScaleYProperty, 1.0, openDuration);
@@ -331,10 +379,12 @@ public partial class MusicLibraryView : UserControl
                 new DoubleAnimation(1.0, closeDuration) { EasingFunction = restoreEase },
                 HandoffBehavior.SnapshotAndReplace);
 
-            SettingsBackdropMask.BeginAnimation(
-                OpacityProperty,
-                new DoubleAnimation(0.0, closeDuration) { EasingFunction = closeInEase },
-                HandoffBehavior.SnapshotAndReplace);
+            if (_libraryBlurEffect != null && ReferenceEquals(LibraryMainLayer.Effect, _libraryBlurEffect))
+            {
+                var blurOut = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = closeInEase };
+                ShaderAccelerationService.ConfigureTimeline(blurOut);
+                _libraryBlurEffect.BeginAnimation(BlurEffect.RadiusProperty, blurOut, HandoffBehavior.SnapshotAndReplace);
+            }
 
             SettingsPanelScale.BeginAnimation(
                 ScaleTransform.ScaleXProperty,
@@ -354,6 +404,8 @@ public partial class MusicLibraryView : UserControl
             {
                 if (version == _settingsAnimVersion)
                 {
+                    _libraryBlurEffect?.BeginAnimation(BlurEffect.RadiusProperty, null);
+                    LibraryMainLayer.Effect = null;
                     SettingsOverlayPanel.Visibility = Visibility.Collapsed;
                     SettingsBackdropMask.Visibility = Visibility.Collapsed;
                 }
@@ -367,7 +419,7 @@ public partial class MusicLibraryView : UserControl
         Border[] cards = tabIndex switch
         {
             1 => [PlayerSettingsCard1, PlayerSettingsCard2],
-            2 => [SoftwareSettingsCard1, SoftwareSettingsCard2],
+            2 => [SoftwareSettingsCard1, SoftwareSettingsCard2, SoftwareSettingsCard3],
             _ => [LibSettingsCard1, LibSettingsCard2, LibSettingsCard3]
         };
 
@@ -456,6 +508,132 @@ public partial class MusicLibraryView : UserControl
             OpacityProperty,
             new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(210)) { EasingFunction = fadeEase },
             HandoffBehavior.SnapshotAndReplace);
+    }
+
+    private void AnimatePlaylistContentTransition(int direction)
+    {
+        ShaderAccelerationService.Instance.NotifyUserInteraction(400);
+        double startX = direction >= 0 ? 22.0 : -22.0;
+        TimeSpan slideDur = TimeSpan.FromMilliseconds(240);
+        var fadeEase = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        SongListTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        SongListTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+        SongListTranslate.X = startX;
+        SongListTranslate.Y = 0.0;
+        BeginSplineAnimation(SongListTranslate, TranslateTransform.XProperty, 0.0, slideDur);
+
+        var fadeIn = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = fadeEase };
+        ShaderAccelerationService.ConfigureTimeline(fadeIn);
+        SongListTransitionHost.BeginAnimation(OpacityProperty, null);
+        SongListTransitionHost.Opacity = 0.22;
+        SongListTransitionHost.BeginAnimation(OpacityProperty, fadeIn, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    private void OnPlaylistSongsAddedRequested(object? sender, EventArgs e)
+    {
+        ShaderAccelerationService.Instance.NotifyUserInteraction(400);
+        TimeSpan dur = TimeSpan.FromMilliseconds(240);
+        var fadeEase = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        SongListTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        SongListTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+        SongListTranslate.X = 0.0;
+        SongListTranslate.Y = 12.0;
+        BeginSplineAnimation(SongListTranslate, TranslateTransform.YProperty, 0.0, dur);
+
+        var fadeIn = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(210)) { EasingFunction = fadeEase };
+        ShaderAccelerationService.ConfigureTimeline(fadeIn);
+        SongListTransitionHost.BeginAnimation(OpacityProperty, null);
+        SongListTransitionHost.Opacity = 0.50;
+        SongListTransitionHost.BeginAnimation(OpacityProperty, fadeIn, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    private void AnimatePlaylistPicker(bool open, bool animate)
+    {
+        int version = ++_pickerAnimVersion;
+
+        if (!animate)
+        {
+            PlaylistPickerScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            PlaylistPickerScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            PlaylistPickerTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+            PlaylistPickerPanel.BeginAnimation(OpacityProperty, null);
+
+            PlaylistPickerScale.ScaleX = open ? 1.0 : 0.93;
+            PlaylistPickerScale.ScaleY = open ? 1.0 : 0.93;
+            PlaylistPickerTranslate.Y = open ? 0.0 : 18.0;
+            PlaylistPickerPanel.Opacity = open ? 1.0 : 0.0;
+            PlaylistPickerPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            PlaylistPickerPanel.IsHitTestVisible = open;
+            PlaylistPickerBackdrop.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            PlaylistPickerBackdrop.IsHitTestVisible = open;
+            return;
+        }
+
+        if (open)
+        {
+            ShaderAccelerationService.Instance.NotifyUserInteraction(500);
+            bool wasCollapsed = PlaylistPickerPanel.Visibility != Visibility.Visible;
+            if (wasCollapsed)
+            {
+                PlaylistPickerPanel.Opacity = 0.0;
+                PlaylistPickerScale.ScaleX = 0.93;
+                PlaylistPickerScale.ScaleY = 0.93;
+                PlaylistPickerTranslate.Y = 18.0;
+            }
+
+            PlaylistPickerBackdrop.Visibility = Visibility.Visible;
+            PlaylistPickerBackdrop.IsHitTestVisible = true;
+            PlaylistPickerPanel.Visibility = Visibility.Visible;
+            PlaylistPickerPanel.IsHitTestVisible = true;
+
+            TimeSpan openDuration = TimeSpan.FromMilliseconds(260);
+            var fadeEase = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+            BeginSplineAnimation(PlaylistPickerScale, ScaleTransform.ScaleXProperty, 1.0, openDuration);
+            BeginSplineAnimation(PlaylistPickerScale, ScaleTransform.ScaleYProperty, 1.0, openDuration);
+            BeginSplineAnimation(PlaylistPickerTranslate, TranslateTransform.YProperty, 0.0, openDuration);
+
+            var fadeIn = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = fadeEase };
+            ShaderAccelerationService.ConfigureTimeline(fadeIn);
+            PlaylistPickerPanel.BeginAnimation(OpacityProperty, fadeIn, HandoffBehavior.SnapshotAndReplace);
+        }
+        else
+        {
+            PlaylistPickerPanel.IsHitTestVisible = false;
+            PlaylistPickerBackdrop.IsHitTestVisible = false;
+
+            TimeSpan closeDuration = TimeSpan.FromMilliseconds(180);
+            var closeEase = new CubicEase { EasingMode = EasingMode.EaseIn };
+
+            var scaleXOut = new DoubleAnimation(0.95, closeDuration) { EasingFunction = closeEase };
+            var scaleYOut = new DoubleAnimation(0.95, closeDuration) { EasingFunction = closeEase };
+            var slideOut = new DoubleAnimation(12.0, closeDuration) { EasingFunction = closeEase };
+            var fadeOut = new DoubleAnimation(0.0, closeDuration) { EasingFunction = closeEase };
+            ShaderAccelerationService.ConfigureTimeline(scaleXOut);
+            ShaderAccelerationService.ConfigureTimeline(scaleYOut);
+            ShaderAccelerationService.ConfigureTimeline(slideOut);
+            ShaderAccelerationService.ConfigureTimeline(fadeOut);
+
+            fadeOut.Completed += (_, _) =>
+            {
+                if (version == _pickerAnimVersion)
+                {
+                    PlaylistPickerPanel.Visibility = Visibility.Collapsed;
+                    PlaylistPickerBackdrop.Visibility = Visibility.Collapsed;
+                    if (DataContext is LibraryViewModel vm)
+                    {
+                        vm.ClearPickerItemsIfClosed();
+                    }
+                }
+            };
+
+            PlaylistPickerScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleXOut, HandoffBehavior.SnapshotAndReplace);
+            PlaylistPickerScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleYOut, HandoffBehavior.SnapshotAndReplace);
+            PlaylistPickerTranslate.BeginAnimation(TranslateTransform.YProperty, slideOut, HandoffBehavior.SnapshotAndReplace);
+            PlaylistPickerPanel.BeginAnimation(OpacityProperty, fadeOut, HandoffBehavior.SnapshotAndReplace);
+        }
     }
 
     private void AnimateArtistSongsEntrance()
@@ -673,8 +851,25 @@ public partial class MusicLibraryView : UserControl
             return;
         }
 
+        MenuItem? multiSelectItem = menu.Items.OfType<MenuItem>()
+            .FirstOrDefault(m => string.Equals(m.Tag?.ToString(), "MultiSelect", StringComparison.Ordinal));
+        if (multiSelectItem != null)
+        {
+            multiSelectItem.Header = vm.IsMultiSelectMode ? "退出多选" : "多选";
+        }
+
+        MenuItem? deleteItem = menu.Items.OfType<MenuItem>()
+            .FirstOrDefault(m => string.Equals(m.Tag?.ToString(), "DeleteSong", StringComparison.Ordinal));
+        if (deleteItem != null)
+        {
+            bool batch = vm.IsMultiSelectMode && song.IsMultiSelected && vm.SelectedSongCount > 1;
+            string baseText = vm.IsInPlaylistView ? "从歌单删除" : "删除歌曲";
+            deleteItem.Header = batch ? $"{baseText}（{vm.SelectedSongCount} 首）" : baseText;
+            deleteItem.ToolTip = vm.MultiSelectDeleteTooltip;
+        }
+
         MenuItem? addToPlaylistItem = menu.Items.OfType<MenuItem>()
-            .FirstOrDefault(m => string.Equals(m.Header?.ToString(), "添加到歌单", StringComparison.Ordinal));
+            .FirstOrDefault(m => string.Equals(m.Tag?.ToString(), "AddToPlaylist", StringComparison.Ordinal));
         if (addToPlaylistItem == null)
             return;
 

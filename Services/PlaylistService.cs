@@ -663,6 +663,47 @@ public sealed class PlaylistService
         InvalidatePeekedNextTrack();
     }
 
+    public int AppendFromLibrary(IEnumerable<LibrarySong> songs)
+    {
+        var items = new List<TrackItem>();
+        foreach (LibrarySong s in songs)
+        {
+            if (!TryNormalizePath(s.FilePath, out string full) ||
+                _trackPathIndex.Contains(full) ||
+                !File.Exists(full))
+            {
+                continue;
+            }
+
+            _trackPathIndex.Add(full);
+            items.Add(new TrackItem
+            {
+                FilePath = full,
+                Title = s.Title,
+                Artist = s.Artist,
+                Album = s.Album,
+                Duration = s.Duration,
+                FormatTag = s.FormatTag
+            });
+        }
+
+        if (items.Count == 0)
+            return 0;
+
+        _suppressResetIndexRebuild = true;
+        try
+        {
+            Tracks.AddRange(items);
+        }
+        finally
+        {
+            _suppressResetIndexRebuild = false;
+        }
+
+        InvalidatePeekedNextTrack();
+        return items.Count;
+    }
+
     /// <summary>
     /// Clears any cached peeked upcoming track so the next peek/advance recomputes cleanly.
     /// </summary>

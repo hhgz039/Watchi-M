@@ -26,6 +26,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     public MainViewModel Player => _mainViewModel;
 
     public event EventHandler<LibrarySong>? ScrollToSongRequested;
+    public event EventHandler? PlaylistSongsAddedRequested;
     public bool HasCurrentPlayingSong => ResolveCurrentPlayingSong() != null;
 
     public BatchObservableCollection<LibrarySong> DisplayedSongs { get; } = [];
@@ -68,6 +69,9 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsLibraryEmpty))]
     [NotifyPropertyChangedFor(nameof(CanEnterMultiSelect))]
     [NotifyPropertyChangedFor(nameof(ShowMultiSelectBar))]
+    [NotifyPropertyChangedFor(nameof(IsInPlaylistView))]
+    [NotifyPropertyChangedFor(nameof(MultiSelectDeleteButtonText))]
+    [NotifyPropertyChangedFor(nameof(MultiSelectDeleteTooltip))]
     private LibrarySegment _activeSegment = LibrarySegment.All;
 
     [ObservableProperty]
@@ -98,6 +102,9 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(PlaylistEmptySubtitle))]
     [NotifyPropertyChangedFor(nameof(PlaylistEmptyActionText))]
     [NotifyPropertyChangedFor(nameof(PickerTitle))]
+    [NotifyPropertyChangedFor(nameof(IsInPlaylistView))]
+    [NotifyPropertyChangedFor(nameof(MultiSelectDeleteButtonText))]
+    [NotifyPropertyChangedFor(nameof(MultiSelectDeleteTooltip))]
     private CustomPlaylist? _selectedPlaylist;
 
     [ObservableProperty]
@@ -189,6 +196,11 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     }
 
     public bool HasSelectedPlaylist => SelectedPlaylist != null;
+    public bool IsInPlaylistView => ActiveSegment == LibrarySegment.Playlists && SelectedPlaylist != null;
+    public string MultiSelectDeleteButtonText => IsInPlaylistView ? "从歌单删除" : "删除歌曲";
+    public string MultiSelectDeleteTooltip => IsInPlaylistView
+        ? "从当前歌单移除所选歌曲"
+        : "从音乐库删除所选歌曲（不会删除本地文件）";
     public bool CanEnterMultiSelect => IsSongListVisible && DisplayedSongs.Count > 0;
     public bool ShowMultiSelectBar => IsMultiSelectMode && IsSongListVisible;
     public bool HasSelectedSongs => SelectedSongCount > 0;
@@ -669,6 +681,74 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void EnterMultiSelectWithSong(LibrarySong? song)
+    {
+        if (IsMultiSelectMode)
+        {
+            ExitMultiSelectMode();
+            return;
+        }
+
+        if (!CanEnterMultiSelect)
+            return;
+
+        ClearSongSelection();
+        IsMultiSelectMode = true;
+        if (song != null)
+        {
+            song.IsMultiSelected = true;
+            SelectedSongCount = DisplayedSongs.Count(s => s.IsMultiSelected);
+        }
+    }
+
+    [RelayCommand]
+    private void ContextDeleteSong(LibrarySong? song)
+    {
+        if (song == null)
+            return;
+
+        if (IsMultiSelectMode && song.IsMultiSelected && SelectedSongCount > 1)
+        {
+            DeleteSelectedSongs();
+            return;
+        }
+
+        DeleteSong(song);
+    }
+
+    [RelayCommand]
+    private void DeleteSelectedSongs()
+    {
+        List<LibrarySong> selected = GetSelectedSongs();
+        if (selected.Count == 0)
+            return;
+
+        if (IsInPlaylistView && SelectedPlaylist != null)
+        {
+            CustomPlaylist target = SelectedPlaylist;
+            int removed = _libraryService.RemoveSongsFromPlaylist(target, selected);
+            ExitMultiSelectMode();
+            RefreshPlaylistChipCounts();
+            RefreshAllViews();
+            if (removed > 0)
+            {
+                _mainViewModel.ShowTransientNotification($"已从「{target.Name}」删除 {removed} 首歌曲");
+            }
+        }
+        else
+        {
+            int removed = _libraryService.RemoveSongsFromLibrary(selected);
+            ExitMultiSelectMode();
+            RefreshPlaylistChipCounts();
+            RefreshAllViews();
+            if (removed > 0)
+            {
+                _mainViewModel.ShowTransientNotification($"已从音乐库删除 {removed} 首歌曲");
+            }
+        }
+    }
+
+    [RelayCommand]
     private void DeleteSong(LibrarySong? song)
     {
         if (song == null)
@@ -700,6 +780,10 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         if (ActiveSegment == LibrarySegment.Playlists && ReferenceEquals(SelectedPlaylist, playlist))
         {
             RefreshDisplayedSongs();
+            if (added > 0)
+            {
+                PlaylistSongsAddedRequested?.Invoke(this, EventArgs.Empty);
+            }
         }
         return added;
     }
@@ -805,6 +889,37 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void AddSelectedPlaylistToQueue()
+    {
+        if (SelectedPlaylist == null)
+            return;
+
+        CustomPlaylist target = SelectedPlaylist;
+        List<LibrarySong> songs = ResolvePlaylistSongs(target).ToList();
+        if (songs.Count == 0)
+        {
+            _mainViewModel.ShowTransientNotification($"歌单「{target.Name}」里还没有歌曲");
+            return;
+        }
+
+        bool wasIdle = _mainViewModel.CurrentTrack == null;
+        int added = _playlistService.AppendFromLibrary(songs);
+        if (wasIdle && added > 0)
+        {
+            TrackItem? first = _playlistService.SelectByPath(songs[0].FilePath);
+            if (first != null)
+            {
+                _mainViewModel.PlayTrack(first);
+            }
+        }
+
+        _mainViewModel.ShowTransientNotification(
+            added > 0
+                ? $"已将歌单「{target.Name}」的 {added} 首歌曲加入播放队列"
+                : $"歌单「{target.Name}」中的歌曲已全部在播放队列中");
+    }
+
+    [RelayCommand]
     private void OpenPlaylistPicker()
     {
         if (SelectedPlaylist == null)
@@ -851,9 +966,17 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     private void ClosePlaylistPicker()
     {
         IsPlaylistPickerOpen = false;
+        PickerSelectedCount = 0;
+        OnPropertyChanged(nameof(IsPickerEmpty));
+    }
+
+    public void ClearPickerItemsIfClosed()
+    {
+        if (IsPlaylistPickerOpen)
+            return;
+
         _allPickerItems = [];
         PickerSongs.ReplaceAll(Array.Empty<PlaylistPickerItem>());
-        PickerSelectedCount = 0;
         OnPropertyChanged(nameof(IsPickerEmpty));
     }
 

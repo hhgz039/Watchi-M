@@ -284,18 +284,45 @@ public partial class MainWindow : Window
         WatchiM.Services.ShaderAccelerationService.Instance.SetUiIdle(WindowState == WindowState.Minimized || !IsVisible);
     }
 
-    protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
-        base.OnKeyDown(e);
+        base.OnPreviewKeyDown(e);
 
-        if (e.Handled || e.IsRepeat || e.Key != Key.Escape || _viewModel.IsLibraryViewOpen)
+        if (e.Handled || e.IsRepeat || e.Key != Key.Escape)
             return;
 
-        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)
+        if (!_viewModel.IsLibraryViewOpen &&
+            Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)
             return;
+
+        if (HandleNavigateBack())
+        {
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseDown(e);
+
+        if (e.Handled || e.ChangedButton != MouseButton.XButton1)
+            return;
+
+        if (HandleNavigateBack())
+        {
+            e.Handled = true;
+        }
+    }
+
+    private bool HandleNavigateBack()
+    {
+        if (_viewModel.IsLibraryViewOpen)
+        {
+            return LibraryViewControl.TryNavigateBack();
+        }
 
         _viewModel.MinimizeWindowCommand.Execute(null);
-        e.Handled = true;
+        return true;
     }
 
     protected override void OnSourceInitialized(EventArgs e)

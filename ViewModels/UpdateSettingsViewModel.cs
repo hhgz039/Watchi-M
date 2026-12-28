@@ -24,6 +24,7 @@ public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
     }
 
     public string CurrentVersionText => _updateService.CurrentVersionText;
+    public string RepositoryUrl => UpdateService.RepositoryUrl;
     public string InstallKindLabel => _updateService.InstallKindLabel;
     public string InstallDirectoryPath => _updateService.InstallDirectoryPath;
     public bool CanChangeInstallLocation =>
@@ -97,6 +98,36 @@ public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenReleasesPage()
         => _updateService.OpenReleasesPage();
+
+    [RelayCommand]
+    private void OpenRepository()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = UpdateService.RepositoryUrl,
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Ignore shell launch failures.
+        }
+    }
+
+    [RelayCommand]
+    private void CopyRepositoryUrl()
+    {
+        try
+        {
+            System.Windows.Clipboard.SetText(UpdateService.RepositoryUrl);
+        }
+        catch
+        {
+            // Ignore transient clipboard lock errors.
+        }
+    }
 
     [RelayCommand]
     private void OpenInstallDirectory()

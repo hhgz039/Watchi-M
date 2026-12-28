@@ -34,6 +34,11 @@
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#3CFFFFFF" />
     <SolidColorBrush x:Key="PopupSurfaceBrush" Color="#F5181C26" />
     <SolidColorBrush x:Key="SliderTrackBrush" Color="#5594A3B8" />
+    <SolidColorBrush x:Key="ControlTrackBrush" Color="#B81E2535" />
+    <SolidColorBrush x:Key="SegmentActiveBrush" Color="#EB333E54" />
+    <SolidColorBrush x:Key="SliderTrackEmptyBrush" Color="#5864748B" />
+    <SolidColorBrush x:Key="ThumbBorderBrush" Color="#475569" />
+    <SolidColorBrush x:Key="OutlineButtonHoverBrush" Color="#22FFFFFF" />
 
     <FontFamily x:Key="AppFont">Microsoft YaHei UI</FontFamily>
 
@@ -97,6 +102,38 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource GlassCardHoverBrush}" />
                             <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource GlassEdgeStartBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Small Outline Capsule Button (for Reset / Restore Defaults) -->
+    <Style x:Key="SmallOutlinePillButtonStyle" TargetType="Button">
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Padding" Value="11,0" />
+        <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+        <Setter Property="FontSize" Value="{DynamicResource LibMetaFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBodyBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bg"
+                            CornerRadius="12"
+                            Background="Transparent"
+                            BorderBrush="{DynamicResource GlassBorderBrush}"
+                            BorderThickness="1"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource OutlineButtonHoverBrush}" />
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -487,7 +524,7 @@
         </Setter>
     </Style>
 
-    <!-- iOS Capsule Toggle Switch (GPU-only Translate/Scale/Opacity animation) -->
+    <!-- Compact iOS Capsule Toggle Switch (36x20, white shadowed knob, crisp 150ms slide) -->
     <Style x:Key="GlowSwitchStyle" TargetType="CheckBox">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -497,11 +534,11 @@
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Grid Width="38" Height="20">
+                        <Grid Width="36" Height="20">
                             <Border CornerRadius="10"
-                                    Background="{DynamicResource GlassPillBrush}"
+                                    Background="{DynamicResource ControlTrackBrush}"
                                     BorderBrush="{DynamicResource GlassBorderBrush}"
-                                    BorderThickness="1" />
+                                    BorderThickness="0.8" />
                             <Border x:Name="ActiveTrack"
                                     CornerRadius="10"
                                     Background="{DynamicResource PrimaryBrush}"
@@ -514,13 +551,13 @@
                                   Margin="3,0,0,0"
                                   RenderTransformOrigin="0.5,0.5">
                                 <Grid.RenderTransform>
-                                    <TransformGroup>
-                                        <ScaleTransform x:Name="KnobScale" ScaleX="1" ScaleY="1" />
-                                        <TranslateTransform x:Name="KnobTranslate" X="0" />
-                                    </TransformGroup>
+                                    <TranslateTransform x:Name="KnobTranslate" X="0" />
                                 </Grid.RenderTransform>
-                                <Ellipse Fill="{DynamicResource TextSecondaryBrush}" />
-                                <Ellipse x:Name="KnobActiveFill" Fill="#FFFFFF" Opacity="0" />
+                                <Ellipse Fill="#FFFFFF">
+                                    <Ellipse.Effect>
+                                        <DropShadowEffect BlurRadius="4" ShadowDepth="0.8" Color="#04060B" Opacity="0.22" />
+                                    </Ellipse.Effect>
+                                </Ellipse>
                             </Grid>
                         </Grid>
                         <ContentPresenter Margin="8,0,0,0"
@@ -535,37 +572,16 @@
                                         <DoubleAnimation Storyboard.TargetName="ActiveTrack"
                                                          Storyboard.TargetProperty="Opacity"
                                                          To="1"
-                                                         Duration="0:0:0.18">
-                                            <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut" />
-                                            </DoubleAnimation.EasingFunction>
-                                        </DoubleAnimation>
-                                        <DoubleAnimation Storyboard.TargetName="KnobActiveFill"
-                                                         Storyboard.TargetProperty="Opacity"
-                                                         To="1"
-                                                         Duration="0:0:0.18">
+                                                         Duration="0:0:0.15">
                                             <DoubleAnimation.EasingFunction>
                                                 <CubicEase EasingMode="EaseOut" />
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="KnobTranslate"
                                                                        Storyboard.TargetProperty="X">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.24"
-                                                                  Value="18"
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.15"
+                                                                  Value="16"
                                                                   KeySpline="0.22,1,0.36,1" />
-                                        </DoubleAnimationUsingKeyFrames>
-                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="KnobScale"
-                                                                       Storyboard.TargetProperty="ScaleX">
-                                            <EasingDoubleKeyFrame KeyTime="0:0:0.08" Value="1.22">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <CubicEase EasingMode="EaseOut" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
-                                            <EasingDoubleKeyFrame KeyTime="0:0:0.24" Value="1.0">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <BackEase EasingMode="EaseOut" Amplitude="0.35" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
                                         </DoubleAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </BeginStoryboard>
@@ -576,37 +592,16 @@
                                         <DoubleAnimation Storyboard.TargetName="ActiveTrack"
                                                          Storyboard.TargetProperty="Opacity"
                                                          To="0"
-                                                         Duration="0:0:0.18">
-                                            <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut" />
-                                            </DoubleAnimation.EasingFunction>
-                                        </DoubleAnimation>
-                                        <DoubleAnimation Storyboard.TargetName="KnobActiveFill"
-                                                         Storyboard.TargetProperty="Opacity"
-                                                         To="0"
-                                                         Duration="0:0:0.18">
+                                                         Duration="0:0:0.15">
                                             <DoubleAnimation.EasingFunction>
                                                 <CubicEase EasingMode="EaseOut" />
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="KnobTranslate"
                                                                        Storyboard.TargetProperty="X">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.22"
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.15"
                                                                   Value="0"
                                                                   KeySpline="0.22,1,0.36,1" />
-                                        </DoubleAnimationUsingKeyFrames>
-                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="KnobScale"
-                                                                       Storyboard.TargetProperty="ScaleX">
-                                            <EasingDoubleKeyFrame KeyTime="0:0:0.07" Value="1.20">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <CubicEase EasingMode="EaseOut" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
-                                            <EasingDoubleKeyFrame KeyTime="0:0:0.22" Value="1.0">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <BackEase EasingMode="EaseOut" Amplitude="0.35" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
                                         </DoubleAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </BeginStoryboard>
@@ -621,10 +616,12 @@
     <!-- Segmented Radio Option -->
     <Style x:Key="GlowModeRadioStyle" TargetType="RadioButton">
         <Setter Property="Height" Value="26" />
-        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="MinWidth" Value="52" />
+        <Setter Property="Padding" Value="10,0" />
         <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="FontSize" Value="{DynamicResource LibBodyFontSize}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -637,12 +634,18 @@
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource GlassPillActiveBrush}" />
+                        <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Foreground" Value="{DynamicResource TextBodyBrush}" />
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SegmentActiveBrush}" />
+                            <Setter TargetName="Bg" Property="Effect">
+                                <Setter.Value>
+                                    <DropShadowEffect BlurRadius="6" ShadowDepth="1" Color="#04060B" Opacity="0.14" />
+                                </Setter.Value>
+                            </Setter>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -653,10 +656,12 @@
     <!-- Sliding-Indicator Segmented Radio Option (background highlight provided by SegmentedPillBehavior) -->
     <Style x:Key="GlowModeSlideRadioStyle" TargetType="RadioButton">
         <Setter Property="Height" Value="26" />
-        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="MinWidth" Value="52" />
+        <Setter Property="Padding" Value="10,0" />
         <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="FontSize" Value="{DynamicResource LibBodyFontSize}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
@@ -670,10 +675,11 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Foreground" Value="{DynamicResource TextBodyBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -737,9 +743,9 @@
         </Setter>
     </Style>
 
-    <!-- Matte Horizontal Slider -->
+    <!-- Modern Capsule Horizontal Slider (6px pill track, 18px->20px white circular thumb with halo) -->
     <Style x:Key="GlowHorizontalSliderStyle" TargetType="Slider">
-        <Setter Property="Height" Value="18" />
+        <Setter Property="Height" Value="24" />
         <Setter Property="IsMoveToPointEnabled" Value="True" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -747,13 +753,19 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid Background="#01000000" VerticalAlignment="Center">
-                        <Border Height="3" CornerRadius="1.5" Background="{DynamicResource SliderTrackBrush}" VerticalAlignment="Center" />
+                        <!-- 6px Rounded Capsule Unfilled Track -->
+                        <Border Height="6"
+                                CornerRadius="3"
+                                Background="{DynamicResource SliderTrackEmptyBrush}"
+                                VerticalAlignment="Center" />
                         <Track x:Name="PART_Track" VerticalAlignment="Center">
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton IsTabStop="False">
                                     <RepeatButton.Template>
                                         <ControlTemplate TargetType="RepeatButton">
-                                            <Border Height="3" CornerRadius="1.5" Background="{DynamicResource PrimaryBrush}" />
+                                            <Border Height="6"
+                                                    CornerRadius="3"
+                                                    Background="{DynamicResource PrimaryBrush}" />
                                         </ControlTemplate>
                                     </RepeatButton.Template>
                                 </RepeatButton>
@@ -762,19 +774,57 @@
                                 <RepeatButton IsTabStop="False">
                                     <RepeatButton.Template>
                                         <ControlTemplate TargetType="RepeatButton">
-                                            <Border Height="16" Background="#01000000" />
+                                            <Border Height="22" Background="#01000000" />
                                         </ControlTemplate>
                                     </RepeatButton.Template>
                                 </RepeatButton>
                             </Track.IncreaseRepeatButton>
                             <Track.Thumb>
-                                <Thumb Width="12" Height="12">
+                                <Thumb Width="24" Height="24">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Ellipse Width="12" Height="12"
-                                                     Fill="#FFFFFF"
-                                                     Stroke="{DynamicResource PrimaryBrush}"
-                                                     StrokeThickness="1.6" />
+                                            <Grid Background="Transparent">
+                                                <!-- Soft Theme Glow Halo (shown on hover / drag) -->
+                                                <Ellipse x:Name="ThumbHalo"
+                                                         Width="24"
+                                                         Height="24"
+                                                         Fill="{DynamicResource PlayingRowGlowBrush}"
+                                                         Opacity="0"
+                                                         HorizontalAlignment="Center"
+                                                         VerticalAlignment="Center" />
+                                                <!-- White Circular Thumb (18px -> 20px) -->
+                                                <Border x:Name="ThumbDot"
+                                                        Width="18"
+                                                        Height="18"
+                                                        CornerRadius="9"
+                                                        Background="#FFFFFF"
+                                                        BorderBrush="{DynamicResource ThumbBorderBrush}"
+                                                        BorderThickness="1"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center">
+                                                    <Border.Effect>
+                                                        <DropShadowEffect BlurRadius="5" ShadowDepth="1" Color="#04060B" Opacity="0.18" />
+                                                    </Border.Effect>
+                                                </Border>
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ThumbHalo" Property="Opacity" Value="0.85" />
+                                                    <Setter TargetName="ThumbDot" Property="Width" Value="20" />
+                                                    <Setter TargetName="ThumbDot" Property="Height" Value="20" />
+                                                    <Setter TargetName="ThumbDot" Property="CornerRadius" Value="10" />
+                                                    <Setter TargetName="ThumbDot" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                                    <Setter TargetName="ThumbDot" Property="BorderThickness" Value="1.4" />
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="ThumbHalo" Property="Opacity" Value="1" />
+                                                    <Setter TargetName="ThumbDot" Property="Width" Value="20" />
+                                                    <Setter TargetName="ThumbDot" Property="Height" Value="20" />
+                                                    <Setter TargetName="ThumbDot" Property="CornerRadius" Value="10" />
+                                                    <Setter TargetName="ThumbDot" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                                    <Setter TargetName="ThumbDot" Property="BorderThickness" Value="1.5" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>

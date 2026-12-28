@@ -86,7 +86,8 @@
               MinWidth="528"
               MinHeight="316"
               Background="#01000000"
-              TextOptions.TextFormattingMode="Ideal"
+              TextOptions.TextFormattingMode="Display"
+              TextOptions.TextRenderingMode="Grayscale"
               RenderTransformOrigin="0.5,0.5"
               ContextMenu="{StaticResource PlayerContextMenu}"
               MouseLeftButtonDown="OnPlayerSurfaceMouseLeftButtonDown"
@@ -292,7 +293,7 @@
                                 <TextBlock Text="{Binding PreviousLyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding SecondaryLyricFontSize}"
-                                           Foreground="#CBD5E1"
+                                           Foreground="#E2E8F0"
                                            MaxWidth="476"
                                            effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
                                            effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
@@ -306,7 +307,7 @@
                                            TextWrapping="Wrap"
                                            FontSize="{Binding CurrentLyricFontSize}"
                                            FontWeight="SemiBold"
-                                           Foreground="#F8FAFC"
+                                           Foreground="#FFFFFF"
                                            MaxWidth="480"
                                            effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
                                            effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
@@ -319,7 +320,7 @@
                                 <TextBlock Text="{Binding NextLyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding SecondaryLyricFontSize}"
-                                           Foreground="#94A3B8"
+                                           Foreground="#CBD5E1"
                                            MaxWidth="476"
                                            effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
                                            effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
@@ -379,7 +380,8 @@
                                 <Border Width="492"
                                         Height="{Binding LyricAreaFixedHeight}"
                                         Background="#01000000"
-                                        TextOptions.TextFormattingMode="Ideal">
+                                        TextOptions.TextFormattingMode="Ideal"
+                                        TextOptions.TextRenderingMode="Grayscale">
                                     <Border.LayoutTransform>
                                         <ScaleTransform ScaleX="2" ScaleY="2" />
                                     </Border.LayoutTransform>
@@ -395,7 +397,7 @@
                                             <TextBlock Text="{Binding Prev2LyricText}"
                                                        TextWrapping="Wrap"
                                                        FontSize="{Binding Far3DLyricFontSize}"
-                                                       Foreground="#CBD5E1"
+                                                       Foreground="#E2E8F0"
                                                        MaxWidth="460"
                                                        effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
                                                        effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
@@ -409,7 +411,7 @@
                                             <TextBlock Text="{Binding PreviousLyricText}"
                                                        TextWrapping="Wrap"
                                                        FontSize="{Binding Mid3DLyricFontSize}"
-                                                       Foreground="#E2E8F0"
+                                                       Foreground="#F1F5F9"
                                                        MaxWidth="464"
                                                        effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
                                                        effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
@@ -438,7 +440,7 @@
                                             <TextBlock Text="{Binding NextLyricText}"
                                                        TextWrapping="Wrap"
                                                        FontSize="{Binding Mid3DLyricFontSize}"
-                                                       Foreground="#E2E8F0"
+                                                       Foreground="#F1F5F9"
                                                        MaxWidth="464"
                                                        effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
                                                        effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
@@ -452,7 +454,7 @@
                                             <TextBlock Text="{Binding Next2LyricText}"
                                                        TextWrapping="Wrap"
                                                        FontSize="{Binding Far3DLyricFontSize}"
-                                                       Foreground="#94A3B8"
+                                                       Foreground="#CBD5E1"
                                                        MaxWidth="460"
                                                        effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
                                                        effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
@@ -500,7 +502,7 @@
                                 <TextBlock Text="{Binding Prev2LyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding Far3DLyricFontSize}"
-                                           Foreground="#CBD5E1"
+                                           Foreground="#E2E8F0"
                                            MaxWidth="460" />
                             </Grid>
 
@@ -515,8 +517,12 @@
                                 <TextBlock Text="{Binding PreviousLyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding Mid3DLyricFontSize}"
-                                           Foreground="#E2E8F0"
-                                           MaxWidth="468" />
+                                           Foreground="#F1F5F9"
+                                           MaxWidth="468"
+                                           effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                           effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                           effects:ShaderEffectBehavior.GlowRadius="{Binding LyricOutlineBlurRadius}"
+                                           effects:ShaderEffectBehavior.GlowIntensity="{Binding LyricOutlineShadowOpacity}" />
                             </Grid>
 
                             <!-- 0 Active Sharp Focal Line -->
@@ -544,8 +550,12 @@
                                 <TextBlock Text="{Binding NextLyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding Mid3DLyricFontSize}"
-                                           Foreground="#E2E8F0"
-                                           MaxWidth="468" />
+                                           Foreground="#F1F5F9"
+                                           MaxWidth="468"
+                                           effects:ShaderEffectBehavior.UseGpuShader="{Binding UseGpuShaderEffects}"
+                                           effects:ShaderEffectBehavior.UseSoftwareFallback="{Binding UseSoftwareFallbackEffects}"
+                                           effects:ShaderEffectBehavior.GlowRadius="{Binding LyricOutlineBlurRadius}"
+                                           effects:ShaderEffectBehavior.GlowIntensity="{Binding LyricOutlineShadowOpacity}" />
                             </Grid>
 
                             <!-- +2 Far Line -->
@@ -558,7 +568,7 @@
                                 <TextBlock Text="{Binding Next2LyricText}"
                                            TextWrapping="Wrap"
                                            FontSize="{Binding Far3DLyricFontSize}"
-                                           Foreground="#94A3B8"
+                                           Foreground="#CBD5E1"
                                            MaxWidth="460" />
                             </Grid>
                         </StackPanel>

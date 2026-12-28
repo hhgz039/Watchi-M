@@ -20,7 +20,10 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     private readonly PlaylistService _playlistService;
     private readonly MainViewModel _mainViewModel;
     private readonly FileDialogService _fileDialogService;
+    private readonly MusicLibraryService? _libraryService;
     private bool _suppressDeviceSync;
+    private CancellationTokenSource? _outputSwitchDebounceCts;
+    private volatile bool _pendingOutputSwitchActive;
 
     public ObservableCollection<TrackItem> Tracks => _playlistService.Tracks;
     public MainViewModel Player => _mainViewModel;
@@ -83,12 +86,14 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         PlaylistService playlistService,
         MainViewModel mainViewModel,
         FileDialogService fileDialogService,
-        UpdateService updateService)
+        UpdateService updateService,
+        MusicLibraryService? libraryService = null)
     {
         _audioEngine = audioEngine;
         _playlistService = playlistService;
         _mainViewModel = mainViewModel;
         _fileDialogService = fileDialogService;
+        _libraryService = libraryService;
         Updates = new UpdateSettingsViewModel(updateService, fileDialogService);
 
         for (int i = 0; i < 10; i++)
@@ -223,6 +228,54 @@ public partial class PanelViewModel : ObservableObject, IDisposable
             bool shouldAutoPlay = _mainViewModel.CurrentTrack == null;
             _mainViewModel.ImportAndPlayPaths([folder], autoPlay: shouldAutoPlay);
         }
+    }
+
+    public IReadOnlyList<CustomPlaylist> GetAvailablePlaylists()
+    {
+        if (_libraryService == null)
+            return Array.Empty<CustomPlaylist>();
+
+        return _libraryService.Data.Playlists.ToList();
+    }
+
+    public void PlayLibraryPlaylist(CustomPlaylist? playlist)
+    {
+        if (playlist == null || _libraryService == null)
+            return;
+
+        var songMap = new Dictionary<string, LibrarySong>(StringComparer.OrdinalIgnoreCase);
+        foreach (LibrarySong s in _libraryService.Data.Songs)
+        {
+            string normalized = s.NormalizedPath;
+            if (!string.IsNullOrEmpty(normalized))
+            {
+                songMap.TryAdd(normalized, s);
+            }
+        }
+
+        var songs = new List<LibrarySong>(playlist.SongPaths.Count);
+        foreach (string p in playlist.SongPaths)
+        {
+            if (MusicLibraryService.TryNormalizePath(p, out string normalized) &&
+                songMap.TryGetValue(normalized, out LibrarySong? matched))
+            {
+                songs.Add(matched);
+            }
+        }
+
+        if (songs.Count == 0)
+        {
+            _mainViewModel.ShowTransientNotification($"「{playlist.Name}」里还没有可播放的歌曲");
+            return;
+        }
+
+        _playlistService.SyncFromLibrary(songs, songs[0].FilePath);
+        TrackItem? firstTrack = _playlistService.SelectByPath(songs[0].FilePath);
+        if (firstTrack != null)
+        {
+            _mainViewModel.PlayTrack(firstTrack);
+        }
+        _mainViewModel.ShowTransientNotification($"正在播放歌单「{playlist.Name}」（{songs.Count} 首）");
     }
 
     [RelayCommand]
@@ -563,7 +616,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         if (_suppressDeviceSync || value == null)
             return;
 
-        _audioEngine.SwitchOutputConfiguration(value.Id, UseExclusiveMode);
+        ScheduleOutputSwitch(value.Id, UseExclusiveMode);
     }
 
     partial void OnUseExclusiveModeChanged(bool value)
@@ -571,7 +624,46 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         if (_suppressDeviceSync)
             return;
 
-        _audioEngine.SwitchOutputConfiguration(SelectedDevice?.Id, value);
+        ScheduleOutputSwitch(SelectedDevice?.Id, value);
+    }
+
+    private void ScheduleOutputSwitch(string? deviceId, bool useExclusiveMode)
+    {
+        if (_disposed)
+            return;
+
+        _pendingOutputSwitchActive = true;
+        PipelineStatusText = useExclusiveMode ? "正在切换 · WASAPI 独占..." : "正在切换 · WASAPI 共享...";
+
+        var cts = new CancellationTokenSource();
+        CancellationToken token = cts.Token;
+        var previous = Interlocked.Exchange(ref _outputSwitchDebounceCts, cts);
+        if (previous != null)
+        {
+            try { previous.Cancel(); } catch { }
+            previous.Dispose();
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(220, token).ConfigureAwait(false);
+                if (_disposed || token.IsCancellationRequested)
+                    return;
+
+                _pendingOutputSwitchActive = false;
+                await _audioEngine.SwitchOutputConfigurationAsync(deviceId, useExclusiveMode).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                _pendingOutputSwitchActive = false;
+                Trace.WriteLine($"[PanelViewModel] Deferred output switch failed: {ex.Message}");
+            }
+        });
     }
 
     partial void OnIsEqualizerEnabledChanged(bool value)
@@ -714,6 +806,9 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     {
         Application.Current?.Dispatcher.BeginInvoke(() =>
         {
+            if (_pendingOutputSwitchActive)
+                return;
+
             // Keep radio state synchronized if WASAPI Exclusive fell back to Shared.
             if (UseExclusiveMode != _audioEngine.UseExclusiveMode)
             {
@@ -742,6 +837,13 @@ public partial class PanelViewModel : ObservableObject, IDisposable
             return;
 
         _disposed = true;
+        CancelEqualizerPersistDebounce();
+        var switchCts = Interlocked.Exchange(ref _outputSwitchDebounceCts, null);
+        if (switchCts != null)
+        {
+            try { switchCts.Cancel(); } catch { }
+            switchCts.Dispose();
+        }
         Updates.Dispose();
         _playlistService.Tracks.CollectionChanged -= OnTracksCollectionChanged;
         _audioEngine.PipelineStatusChanged -= OnPipelineStatusChanged;

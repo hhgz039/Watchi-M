@@ -123,7 +123,8 @@ public partial class App : Application
             playlistService,
             _mainViewModel,
             fileDialogService,
-            _updateService);
+            _updateService,
+            _musicLibraryService);
 
         _libraryViewModel = new LibraryViewModel(
             _musicLibraryService,

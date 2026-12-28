@@ -164,22 +164,43 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LyricFarOpacity))]
     [NotifyPropertyChangedFor(nameof(LyricMidOpacity))]
+    private bool _isLyricContrastBoostEnabled = true;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LyricOutlineShadowOpacity))]
     [NotifyPropertyChangedFor(nameof(LyricOutlineBlurRadius))]
     [NotifyPropertyChangedFor(nameof(PreviewLyricGlowOpacity))]
-    private bool _isLyricContrastBoostEnabled = true;
+    private double _lyricOutlineStrength = 40.0;
 
-    public double LyricFarOpacity => IsLyricContrastBoostEnabled ? 0.56 : 0.28;
-    public double LyricMidOpacity => IsLyricContrastBoostEnabled ? 0.80 : 0.58;
-    public double LyricOutlineShadowOpacity => (IsLyricContrastBoostEnabled && ShaderAccelerationService.Instance.EffectScale > 0.05)
-        ? Math.Round(0.82 * ShaderAccelerationService.Instance.EffectScale, 3)
-        : 0.0;
+    public double LyricFarOpacity => IsLyricContrastBoostEnabled ? 0.66 : 0.34;
+    public double LyricMidOpacity => IsLyricContrastBoostEnabled ? 0.88 : 0.64;
+    public double LyricOutlineShadowOpacity
+    {
+        get
+        {
+            double effectScale = ShaderAccelerationService.Instance.EffectScale;
+            if (LyricOutlineStrength <= 0.5 || effectScale <= 0.05)
+                return 0.0;
+
+            double t = Math.Clamp(LyricOutlineStrength / 100.0, 0.0, 1.0);
+            return Math.Round((0.40 + 0.60 * t) * effectScale, 3);
+        }
+    }
     public double PreviewLyricGlowOpacity => IsDarkTheme
-        ? Math.Round(LyricOutlineShadowOpacity * 0.65, 3)
-        : Math.Round(LyricOutlineShadowOpacity * 0.18, 3);
-    public double LyricOutlineBlurRadius => IsLyricContrastBoostEnabled
-        ? Math.Round(3.8 * ShaderAccelerationService.Instance.EffectScale, 2)
-        : 0.0;
+        ? Math.Round(LyricOutlineShadowOpacity * 0.85, 3)
+        : Math.Round(LyricOutlineShadowOpacity * 0.55, 3);
+    public double LyricOutlineBlurRadius
+    {
+        get
+        {
+            double effectScale = ShaderAccelerationService.Instance.EffectScale;
+            if (LyricOutlineStrength <= 0.5 || effectScale <= 0.05)
+                return 0.0;
+
+            double t = Math.Clamp(LyricOutlineStrength / 100.0, 0.0, 1.0);
+            return Math.Round((1.8 + 5.0 * t) * effectScale, 2);
+        }
+    }
     public double UltraTiltMidBlurRadius => 0.0;
     public double UltraTiltFarBlurRadius => Math.Round(1.6 * ShaderAccelerationService.Instance.EffectScale, 2);
 
@@ -251,6 +272,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(ThemeName))]
     [NotifyPropertyChangedFor(nameof(PreviewLyricGlowOpacity))]
     private bool _isDarkTheme;
+
+    [ObservableProperty]
+    private double _glassOpacityPercent = 70.0;
 
     public string ThemeName => IsDarkTheme ? "墨璃" : "云璃";
 
@@ -461,6 +485,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ? settings.PlayerModelKind
             : PlayerModelKind.DaFeiYu;
         IsLyricContrastBoostEnabled = settings.IsLyricContrastBoostEnabled;
+        LyricOutlineStrength = Math.Clamp(settings.LyricOutlineStrength, 0.0, 100.0);
         _isSuppressingShaderSync = true;
         try
         {
@@ -473,6 +498,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ShaderAccelerationService.Instance.Configure(IsShaderAccelerationEnabled);
         RefreshShaderDerivedProperties();
         _themeService.ApplyLibraryTypographyAndScale(LibraryFontSize, LibraryAutoScale);
+        GlassOpacityPercent = Math.Clamp(settings.GlassOpacityPercent, 35.0, 100.0);
+        _themeService.SetGlassOpacity(GlassOpacityPercent);
         IsDarkTheme = settings.IsDarkTheme;
         _themeService.ApplyTheme(IsDarkTheme, animate: false);
         _trayIconService.ApplyTheme(IsDarkTheme);
@@ -616,9 +643,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
             PlayerModelKind = PlayerModelKind,
             IsShaderAccelerationEnabled = IsShaderAccelerationEnabled,
             IsLyricContrastBoostEnabled = IsLyricContrastBoostEnabled,
+            LyricOutlineStrength = LyricOutlineStrength,
             LibraryWidth = LibraryWidth,
             LibraryHeight = LibraryHeight,
             LibraryFontSize = LibraryFontSize,
+            GlassOpacityPercent = GlassOpacityPercent,
             IsDarkTheme = IsDarkTheme,
             LibrarySortMode = LibrarySortMode,
             LibrarySortDescending = LibrarySortDescending,
@@ -793,6 +822,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
         PersistStateRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    partial void OnLyricOutlineStrengthChanged(double value)
+    {
+        double clamped = Math.Clamp(Math.Round(value), 0.0, 100.0);
+        if (Math.Abs(clamped - value) > 0.001)
+        {
+            LyricOutlineStrength = clamped;
+            return;
+        }
+        PersistStateRequested?.Invoke(this, EventArgs.Empty);
+    }
+
     partial void OnVinylSpindleModeChanged(VinylSpindleMode value)
     {
         PersistStateRequested?.Invoke(this, EventArgs.Empty);
@@ -881,12 +921,31 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         PlayerFontSize = 22.0;
         LyricLineSpacing = 5.0;
+        LyricOutlineStrength = 40.0;
+    }
+
+    partial void OnGlassOpacityPercentChanged(double value)
+    {
+        double clamped = Math.Clamp(Math.Round(value), 35.0, 100.0);
+        if (Math.Abs(clamped - value) > 0.001)
+        {
+            GlassOpacityPercent = clamped;
+            return;
+        }
+        _themeService.SetGlassOpacity(clamped);
+        PersistStateRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
     private void ResetLibraryTypography()
     {
         LibraryFontSize = 13.0;
+    }
+
+    [RelayCommand]
+    private void ResetGlassOpacity()
+    {
+        GlassOpacityPercent = 70.0;
     }
 
     public void AdjustPlayerScale(double delta)

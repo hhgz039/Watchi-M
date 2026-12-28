@@ -158,9 +158,11 @@ public sealed class SettingsService
         settings.PlayerFontSize = SanitizeFinite(settings.PlayerFontSize, 22.0, 16.0, 32.0);
         settings.LyricLineSpacing = SanitizeFinite(settings.LyricLineSpacing, 5.0, 0.0, 18.0);
         settings.Lyrics3DAngle = SanitizeFinite(settings.Lyrics3DAngle, 38.0, -45.0, 65.0, allowNegative: true);
+        settings.LyricOutlineStrength = SanitizeFinite(settings.LyricOutlineStrength, 40.0, 0.0, 100.0);
         settings.LibraryWidth = SanitizeFinite(settings.LibraryWidth, 900.0, 780.0, 1800.0);
         settings.LibraryHeight = SanitizeFinite(settings.LibraryHeight, 580.0, 520.0, 1200.0);
         settings.LibraryFontSize = SanitizeFinite(settings.LibraryFontSize, 13.0, 11.0, 18.0);
+        settings.GlassOpacityPercent = SanitizeFinite(settings.GlassOpacityPercent, 70.0, 35.0, 100.0);
 
         if (!Enum.IsDefined(settings.PlaybackMode))
             settings.PlaybackMode = PlaybackMode.ListLoop;

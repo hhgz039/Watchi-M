@@ -335,6 +335,48 @@ public partial class PanelWindow : Window
         HideWithFade();
     }
 
+    private void OnQuickPlayPlaylistClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement button)
+            return;
+
+        IReadOnlyList<CustomPlaylist> playlists = _viewModel.GetAvailablePlaylists();
+        var menu = new System.Windows.Controls.ContextMenu
+        {
+            Style = (Style)FindResource("GlowContextMenuStyle"),
+            PlacementTarget = button,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+        };
+
+        var itemStyle = (Style)FindResource("GlowMenuItemStyle");
+        if (playlists.Count == 0)
+        {
+            menu.Items.Add(new System.Windows.Controls.MenuItem
+            {
+                Header = "（暂无自建歌单）",
+                IsEnabled = false,
+                Style = itemStyle
+            });
+        }
+        else
+        {
+            foreach (CustomPlaylist playlist in playlists)
+            {
+                CustomPlaylist target = playlist;
+                var item = new System.Windows.Controls.MenuItem
+                {
+                    Header = $"{playlist.Name}（{playlist.SongPaths.Count} 首）",
+                    Style = itemStyle
+                };
+                item.Click += (_, _) => _viewModel.PlayLibraryPlaylist(target);
+                menu.Items.Add(item);
+            }
+        }
+
+        button.ContextMenu = menu;
+        menu.IsOpen = true;
+    }
+
     private void OnAddFilesClick(object sender, RoutedEventArgs e)
     {
         _suppressDeactivateAutoHide = true;
