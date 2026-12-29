@@ -202,7 +202,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
     public double UltraTiltMidBlurRadius => 0.0;
-    public double UltraTiltFarBlurRadius => Math.Round(1.6 * ShaderAccelerationService.Instance.EffectScale, 2);
+    public double UltraTiltFarBlurRadius => Math.Round(0.85 * ShaderAccelerationService.Instance.EffectScale, 2);
 
     private bool _isSuppressingShaderSync;
 

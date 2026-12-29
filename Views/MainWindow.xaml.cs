@@ -226,6 +226,7 @@ public partial class MainWindow : Window
             RefreshDwmGlassState();
             DwmGlassHelper.ApplyTopmost(this, _viewModel.IsTopmost);
             UpdateLyrics3DGeometry();
+            UpdateLyricsUltraTiltGeometry();
             UpdateLyricDisplayMode(_viewModel.LyricDisplayMode, animate: false);
             UpdateVinylDisplayMode(_viewModel.VinylDisplayMode, animate: false);
         };
@@ -515,9 +516,12 @@ public partial class MainWindow : Window
         {
             ApplyLiveLyrics3DAngle();
         }
-        else if (e.PropertyName == nameof(MainViewModel.LyricAreaFixedHeight) && _viewModel.IsPerspective3DLyricsMode)
+        else if (e.PropertyName == nameof(MainViewModel.LyricAreaFixedHeight))
         {
-            UpdateLyrics3DGeometry();
+            if (_viewModel.IsPerspective3DLyricsMode)
+                UpdateLyrics3DGeometry();
+            else if (_viewModel.IsUltraTilt3DLyricsMode)
+                UpdateLyricsUltraTiltGeometry();
         }
         else if (e.PropertyName == nameof(MainViewModel.VinylDisplayMode))
         {
@@ -848,6 +852,28 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnLyricsUltraTiltViewportSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateLyricsUltraTiltGeometry();
+    }
+
+    private void OnLyricsUltraTiltViewportIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (LyricsUltraTiltViewport.IsVisible)
+        {
+            UpdateLyricsUltraTiltGeometry();
+        }
+    }
+
+    private void UpdateLyricsUltraTiltGeometry()
+    {
+        double w = LyricsUltraTiltViewport.ActualWidth > 0 ? LyricsUltraTiltViewport.ActualWidth : 492.0;
+        double h = LyricsUltraTiltViewport.ActualHeight > 0 ? LyricsUltraTiltViewport.ActualHeight : _viewModel.LyricAreaFixedHeight;
+        (MeshGeometry3D mesh, Point3D camPos) = Lyrics3DMeshHelper.BuildFlatGeometry(w, h);
+        LyricsUltraTiltVisual3D.Geometry = mesh;
+        LyricsUltraTiltCamera.Position = camPos;
+    }
+
     private void UpdateLyrics3DGeometry()
     {
         double w = Lyrics3DViewport.ActualWidth > 0 ? Lyrics3DViewport.ActualWidth : 492.0;
@@ -888,6 +914,10 @@ public partial class MainWindow : Window
         if (targetMode == LyricDisplayMode.Perspective3D)
         {
             UpdateLyrics3DGeometry();
+        }
+        else if (targetMode == LyricDisplayMode.UltraTilt3D)
+        {
+            UpdateLyricsUltraTiltGeometry();
         }
 
         if (!animate)

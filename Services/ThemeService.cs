@@ -75,7 +75,15 @@ public sealed class ThemeService
         ["SegmentActiveBrush"] = Color.FromArgb(0xEB, 0x33, 0x3E, 0x54),
         ["SliderTrackEmptyBrush"] = Color.FromArgb(0x58, 0x64, 0x74, 0x8B),
         ["ThumbBorderBrush"] = Color.FromRgb(0x47, 0x55, 0x69),
-        ["OutlineButtonHoverBrush"] = Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)
+        ["OutlineButtonHoverBrush"] = Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF),
+        ["PlayerBtnBgBrush"] = Color.FromArgb(0xCC, 0x18, 0x1C, 0x25),
+        ["PlayerBtnHoverBgBrush"] = Color.FromArgb(0xEB, 0x24, 0x2B, 0x3A),
+        ["PlayerBtnBorderBrush"] = Color.FromArgb(0x60, 0xCB, 0xD5, 0xE1),
+        ["PlayerBtnHoverBorderBrush"] = Color.FromRgb(0xF1, 0xF5, 0xF9),
+        ["PlayerBtnFgBrush"] = Color.FromRgb(0xF1, 0xF5, 0xF9),
+        ["PlayerBtnSecondaryFgBrush"] = Color.FromRgb(0xCB, 0xD5, 0xE1),
+        ["PlayerProgressTrackBrush"] = Color.FromArgb(0x4A, 0xCB, 0xD5, 0xE1),
+        ["PlayerProgressThumbFillBrush"] = Color.FromRgb(0xF1, 0xF5, 0xF9)
     };
 
     private static readonly Dictionary<string, Color> LightPalette = new()
@@ -108,7 +116,15 @@ public sealed class ThemeService
         ["SegmentActiveBrush"] = Color.FromRgb(0xFF, 0xFF, 0xFF),
         ["SliderTrackEmptyBrush"] = Color.FromArgb(0xD8, 0xCB, 0xD5, 0xE1),
         ["ThumbBorderBrush"] = Color.FromRgb(0xD1, 0xD5, 0xDB),
-        ["OutlineButtonHoverBrush"] = Color.FromArgb(0x14, 0x0F, 0x17, 0x2A)
+        ["OutlineButtonHoverBrush"] = Color.FromArgb(0x14, 0x0F, 0x17, 0x2A),
+        ["PlayerBtnBgBrush"] = Color.FromArgb(0xDC, 0xFF, 0xFF, 0xFF),
+        ["PlayerBtnHoverBgBrush"] = Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF),
+        ["PlayerBtnBorderBrush"] = Color.FromArgb(0x45, 0x0F, 0x17, 0x2A),
+        ["PlayerBtnHoverBorderBrush"] = Color.FromRgb(0x3B, 0x82, 0xF6),
+        ["PlayerBtnFgBrush"] = Color.FromRgb(0x0F, 0x17, 0x2A),
+        ["PlayerBtnSecondaryFgBrush"] = Color.FromRgb(0x33, 0x41, 0x55),
+        ["PlayerProgressTrackBrush"] = Color.FromArgb(0x70, 0x47, 0x55, 0x69),
+        ["PlayerProgressThumbFillBrush"] = Color.FromRgb(0xFF, 0xFF, 0xFF)
     };
 
     private readonly Dictionary<string, ThemeColorSlot> _slots = new();
@@ -313,7 +329,8 @@ public sealed class ThemeService
         "PopupSurfaceBrush",
         "SettingsSheetSurfaceBrush",
         "ControlTrackBrush",
-        "SegmentActiveBrush"
+        "SegmentActiveBrush",
+        "PlayerBtnBgBrush"
     ];
 
     private Color ApplySurfaceAlpha(string key, Color baseColor)
@@ -330,6 +347,7 @@ public sealed class ThemeService
             "ControlTrackBrush" => Math.Pow(f, 1.05),
             "PopupSurfaceBrush" => Math.Clamp(0.68 + 0.32 * f, 0.68, 1.0),
             "SettingsSheetSurfaceBrush" => Math.Clamp(0.24 + 0.76 * f, 0.24, 1.0),
+            "PlayerBtnBgBrush" => Math.Clamp(0.55 + 0.45 * f, 0.55, 1.0),
             _ => 1.0
         };
 

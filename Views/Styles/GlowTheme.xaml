@@ -208,15 +208,15 @@
         </Setter>
     </Style>
 
-    <!-- Floating Vinyl Player Circular Buttons -->
+    <!-- Floating Vinyl Player Circular Buttons (theme-aware 云璃 / 墨璃) -->
     <Style x:Key="CircleGlowButtonStyle" TargetType="Button">
         <Setter Property="Width" Value="38" />
         <Setter Property="Height" Value="38" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Background" Value="#CC181C25" />
-        <Setter Property="BorderBrush" Value="#60CBD5E1" />
-        <Setter Property="Foreground" Value="#F1F5F9" />
+        <Setter Property="Background" Value="{DynamicResource PlayerBtnBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PlayerBtnBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PlayerBtnFgBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -229,8 +229,8 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Body" Property="Fill" Value="#E61E2330" />
-                            <Setter TargetName="Body" Property="Stroke" Value="#F1F5F9" />
+                            <Setter TargetName="Body" Property="Fill" Value="{DynamicResource PlayerBtnHoverBgBrush}" />
+                            <Setter TargetName="Body" Property="Stroke" Value="{DynamicResource PlayerBtnHoverBorderBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Body" Property="RenderTransform">
@@ -250,9 +250,9 @@
         <Setter Property="Height" Value="38" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Background" Value="#CC181C25" />
-        <Setter Property="BorderBrush" Value="#60CBD5E1" />
-        <Setter Property="Foreground" Value="#CBD5E1" />
+        <Setter Property="Background" Value="{DynamicResource PlayerBtnBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PlayerBtnBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PlayerBtnSecondaryFgBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
@@ -265,13 +265,13 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Body" Property="Fill" Value="#E61E2330" />
-                            <Setter TargetName="Body" Property="Stroke" Value="#5B8DEF" />
-                            <Setter Property="Foreground" Value="#5B8DEF" />
+                            <Setter TargetName="Body" Property="Fill" Value="{DynamicResource PlayerBtnHoverBgBrush}" />
+                            <Setter TargetName="Body" Property="Stroke" Value="{DynamicResource PrimaryBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Body" Property="Fill" Value="#E61E2330" />
-                            <Setter TargetName="Body" Property="Stroke" Value="#F1F5F9" />
+                            <Setter TargetName="Body" Property="Fill" Value="{DynamicResource PlayerBtnHoverBgBrush}" />
+                            <Setter TargetName="Body" Property="Stroke" Value="{DynamicResource PlayerBtnHoverBorderBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -284,27 +284,22 @@
         <Setter Property="Height" Value="54" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Foreground" Value="#F1F5F9" />
+        <Setter Property="Foreground" Value="{DynamicResource PlayerBtnFgBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Ellipse x:Name="OuterRing"
-                                 Margin="1"
-                                 Fill="Transparent"
-                                 Stroke="#55CBD5E1"
-                                 StrokeThickness="1" />
                         <Ellipse x:Name="InnerRing"
                                  Margin="4"
-                                 Fill="#D8181C25"
-                                 Stroke="#F1F5F9"
-                                 StrokeThickness="1.4" />
+                                 Fill="{DynamicResource PlayerBtnBgBrush}"
+                                 Stroke="{DynamicResource PlayerBtnBorderBrush}"
+                                 StrokeThickness="1.15" />
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="InnerRing" Property="Fill" Value="#EB1E2330" />
-                            <Setter TargetName="OuterRing" Property="Stroke" Value="#5B8DEF" />
+                            <Setter TargetName="InnerRing" Property="Fill" Value="{DynamicResource PlayerBtnHoverBgBrush}" />
+                            <Setter TargetName="InnerRing" Property="Stroke" Value="{DynamicResource PrimaryBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="InnerRing" Property="RenderTransform">
@@ -324,22 +319,22 @@
         <Setter Property="Height" Value="28" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Foreground" Value="#CBD5E1" />
+        <Setter Property="Foreground" Value="{DynamicResource PlayerBtnSecondaryFgBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Root"
                             CornerRadius="14"
-                            Background="#CC181C25"
-                            BorderBrush="#60CBD5E1"
+                            Background="{DynamicResource PlayerBtnBgBrush}"
+                            BorderBrush="{DynamicResource PlayerBtnBorderBrush}"
                             BorderThickness="1">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Root" Property="Background" Value="#E61E2330" />
-                            <Setter TargetName="Root" Property="BorderBrush" Value="#F1F5F9" />
-                            <Setter Property="Foreground" Value="#F1F5F9" />
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource PlayerBtnHoverBgBrush}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource PlayerBtnHoverBorderBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource PlayerBtnFgBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -449,7 +444,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid Background="#01000000" VerticalAlignment="Center">
-                        <Border Height="3" CornerRadius="1.5" Background="#40CBD5E1" VerticalAlignment="Center" />
+                        <Border Height="3" CornerRadius="1.5" Background="{DynamicResource PlayerProgressTrackBrush}" VerticalAlignment="Center" />
                         <Track x:Name="PART_Track" VerticalAlignment="Center">
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton IsTabStop="False" Cursor="Hand">
@@ -476,7 +471,7 @@
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
                                             <Grid Background="#01000000">
-                                                <Ellipse Width="10" Height="10" Fill="#F1F5F9" Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.5" />
+                                                <Ellipse Width="10" Height="10" Fill="{DynamicResource PlayerProgressThumbFillBrush}" Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.5" />
                                             </Grid>
                                         </ControlTemplate>
                                     </Thumb.Template>
@@ -1138,6 +1133,31 @@
                 </Setter>
             </Trigger>
         </Style.Triggers>
+    </Style>
+
+    <!-- Theme-aware Rounded Glass ToolTip -->
+    <Style TargetType="ToolTip">
+        <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="Background" Value="{DynamicResource PopupSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="9,4" />
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="8"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
 </ResourceDictionary>

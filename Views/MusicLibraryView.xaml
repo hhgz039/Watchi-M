@@ -2188,7 +2188,7 @@
                                                 <Button Content="恢复默认" HorizontalAlignment="Right" Style="{StaticResource SmallOutlinePillButtonStyle}" Command="{Binding Player.ResetPlayerTypographyCommand}" ToolTip="恢复默认字体大小、歌词间距与黑边强度" />
                                             </Grid>
 
-                                            <Grid Margin="0,0,0,14">
+                                            <Grid Grid.IsSharedSizeScope="True" Margin="0,0,0,14">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="25" />
@@ -2198,10 +2198,10 @@
                                                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                     <Grid MinHeight="30">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="LyricLeftLabel" />
                                                             <ColumnDefinition Width="*" />
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" Text="显示模式" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="0" Text="显示模式" Margin="0,0,12,0" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" />
                                                         <Border Grid.Column="1" HorizontalAlignment="Left" CornerRadius="15" Background="{DynamicResource GlassPillBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="2">
                                                             <Grid services:SegmentedPillBehavior.IsSlideHost="True">
                                                                 <StackPanel Orientation="Horizontal">
@@ -2239,12 +2239,12 @@
 
                                                     <Grid MinHeight="30" Margin="0,14,0,0">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="LyricLeftLabel" />
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" Text="3D 歌词角度" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" ToolTip="自定义 3D 透视歌词模式的倾斜角度" />
+                                                        <TextBlock Grid.Column="0" Text="3D 歌词角度" Margin="0,0,12,0" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" ToolTip="自定义 3D 透视歌词模式的倾斜角度" />
                                                         <Slider Grid.Column="1" Minimum="-45" Maximum="65" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Player.Lyrics3DAngle, Mode=TwoWay}" Style="{StaticResource GlowHorizontalSliderStyle}" ToolTip="向右加深右侧景深，向左反向倾斜（默认 38°）" />
                                                         <TextBlock Grid.Column="2" Text="{Binding Player.Lyrics3DAngle, StringFormat={}{0:0}°}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="{DynamicResource LibMetaFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0" MinWidth="48" TextAlignment="Right" />
                                                         <Button Grid.Column="3" Content="重置" Margin="8,0,0,0" Style="{StaticResource SmallOutlinePillButtonStyle}" Command="{Binding Player.ResetLyrics3DAngleCommand}" ToolTip="恢复默认 38° 透视角度" />
@@ -2252,10 +2252,10 @@
 
                                                     <Grid MinHeight="30" Margin="0,14,0,0">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="LyricLeftLabel" />
                                                             <ColumnDefinition Width="*" />
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" Text="同色背景优化" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" ToolTip="同色背景字体优化：提高弱化行可读性与对比度" />
+                                                        <TextBlock Grid.Column="0" Text="同色背景优化" Margin="0,0,12,0" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" ToolTip="同色背景字体优化：提高弱化行可读性与对比度" />
                                                         <CheckBox Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding Player.IsLyricContrastBoostEnabled, Mode=TwoWay}" Style="{StaticResource GlowSwitchStyle}" />
                                                     </Grid>
                                                 </StackPanel>
@@ -2265,33 +2265,33 @@
                                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                                     <Grid MinHeight="30" Margin="0,0,0,14">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="Auto" MinWidth="112" SharedSizeGroup="LyricRightLabel" />
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" Text="播放器字体大小" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="0" Text="播放器字体大小" Margin="0,0,12,0" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" />
                                                         <Slider Grid.Column="1" Minimum="16" Maximum="32" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding Player.PlayerFontSize, Mode=TwoWay}" Style="{StaticResource GlowHorizontalSliderStyle}" />
                                                         <TextBlock Grid.Column="2" Text="{Binding Player.PlayerFontSize, StringFormat={}{0:0.#}px}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="{DynamicResource LibMetaFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0" MinWidth="48" TextAlignment="Right" />
                                                     </Grid>
 
                                                     <Grid MinHeight="30" Margin="0,0,0,14">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="Auto" MinWidth="112" SharedSizeGroup="LyricRightLabel" />
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" Text="歌词上下间距" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="0" Text="歌词上下间距" Margin="0,0,12,0" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" />
                                                         <Slider Grid.Column="1" Minimum="0" Maximum="18" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding Player.LyricLineSpacing, Mode=TwoWay}" Style="{StaticResource GlowHorizontalSliderStyle}" />
                                                         <TextBlock Grid.Column="2" Text="{Binding Player.LyricLineSpacing, StringFormat={}{0:0.#}px}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="{DynamicResource LibMetaFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0" MinWidth="48" TextAlignment="Right" />
                                                     </Grid>
 
                                                     <Grid MinHeight="30">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="Auto" MinWidth="112" SharedSizeGroup="LyricRightLabel" />
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" Text="歌词黑边" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" ToolTip="自定义歌词外圈黑边程度（0% 关闭，100% 最强）" />
+                                                        <TextBlock Grid.Column="0" Text="歌词黑边" Margin="0,0,12,0" FontSize="{DynamicResource LibBodyFontSize}" Foreground="{DynamicResource TextBodyBrush}" VerticalAlignment="Center" ToolTip="自定义歌词外圈黑边程度（0% 关闭，100% 最强）" />
                                                         <Slider Grid.Column="1" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Player.LyricOutlineStrength, Mode=TwoWay}" Style="{StaticResource GlowHorizontalSliderStyle}" ToolTip="调节经典、超倾斜与 3D 歌词的黑色描边强弱（默认 40%）" />
                                                         <TextBlock Grid.Column="2" Text="{Binding Player.LyricOutlineStrength, StringFormat={}{0:0}%}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="{DynamicResource LibMetaFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0" MinWidth="48" TextAlignment="Right" />
                                                     </Grid>
