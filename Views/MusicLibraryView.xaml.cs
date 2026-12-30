@@ -419,7 +419,7 @@ public partial class MusicLibraryView : UserControl
         Border[] cards = tabIndex switch
         {
             1 => [PlayerSettingsCard1, PlayerSettingsCard2],
-            2 => [SoftwareSettingsCard1, SoftwareSettingsCard2, SoftwareSettingsCard3],
+            2 => [SoftwareSettingsCard1, SoftwareSettingsCard2, SoftwareSettingsCard3, SoftwareSettingsCard4],
             _ => [LibSettingsCard1, LibSettingsCard2, LibSettingsCard3]
         };
 

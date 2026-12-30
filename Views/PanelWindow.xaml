@@ -580,7 +580,7 @@
                 </ScrollViewer>
 
                 <!-- TAB 3: Player Settings -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Style="{StaticResource IntEqualsTwoVisibility}">
+                <ScrollViewer x:Name="PanelPlayerSettingsScrollViewer" VerticalScrollBarVisibility="Auto" Style="{StaticResource IntEqualsTwoVisibility}">
                     <StackPanel Margin="0,0,8,0">
                         <!-- Card 1: Independent Lyrics Display Settings -->
                         <Border CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,14">
@@ -666,7 +666,7 @@
                         </Border>
 
                         <!-- Card 2: Independent Vinyl & 3D Model Display Settings -->
-                        <Border Margin="0,12,0,0" CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,14">
+                        <Border x:Name="PanelVinylDisplayCard" Margin="0,12,0,0" CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,14">
                             <StackPanel>
                                 <TextBlock Text="黑胶显示" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,14" />
 
@@ -716,7 +716,7 @@
                                     <TextBlock Grid.Column="2" Text="{Binding Player.PlayerScale, StringFormat={}{0:0.00}x}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0" MinWidth="48" TextAlignment="Right" />
                                 </Grid>
 
-                                <Grid MinHeight="30" Margin="0,0,0,14">
+                                <Grid x:Name="PanelVinylSpeedRow" MinHeight="30" Margin="0,0,0,14">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="110" />
                                         <ColumnDefinition Width="*" />
@@ -727,7 +727,7 @@
                                     <TextBlock Grid.Column="2" Text="{Binding VinylSecondsPerRevolution, StringFormat={}{0:0.#}秒}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0" MinWidth="48" TextAlignment="Right" />
                                 </Grid>
 
-                                <Grid MinHeight="30" Margin="0,0,0,14">
+                                <Grid x:Name="PanelSpindleRow" MinHeight="30" Margin="0,0,0,14">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="110" />
                                         <ColumnDefinition Width="*" />
@@ -936,6 +936,24 @@
                                 <Button Grid.Column="3" Content="打开仓库" Height="24" Padding="9,0" FontSize="11"
                                         Style="{StaticResource PrimaryActionButtonStyle}"
                                         Command="{Binding Updates.OpenRepositoryCommand}" />
+                            </Grid>
+                        </Border>
+
+                        <!-- Card 6: Onboarding Guide Replay -->
+                        <Border Margin="0,12,0,0" CornerRadius="20" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" Padding="16,14">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="新手指引" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="分步带你熟悉音乐库、主题、音效与黑胶显示等常用操作" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="重新打开新手指引" Height="28" Padding="12,0" FontSize="12"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PanelPillButtonStyle}"
+                                        Command="{Binding Player.OpenOnboardingGuideCommand}" />
                             </Grid>
                         </Border>
                     </StackPanel>

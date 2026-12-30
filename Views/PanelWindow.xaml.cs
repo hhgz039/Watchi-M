@@ -319,6 +319,40 @@ public partial class PanelWindow : Window
         HideWithFade();
     }
 
+    public void SetSuppressDeactivateAutoHide(bool suppress)
+    {
+        _suppressDeactivateAutoHide = suppress;
+    }
+
+    public void ScrollPlayerSettingsTo(string target)
+    {
+        if (PanelPlayerSettingsScrollViewer == null)
+            return;
+
+        if (target == "top")
+        {
+            PanelPlayerSettingsScrollViewer.ScrollToTop();
+            return;
+        }
+
+        FrameworkElement? element = target switch
+        {
+            "vinyl" => PanelVinylDisplayCard,
+            "speed" => PanelVinylSpeedRow,
+            "spindle" => PanelSpindleRow,
+            _ => null
+        };
+
+        if (element != null)
+        {
+            element.BringIntoView();
+        }
+        else
+        {
+            PanelPlayerSettingsScrollViewer.ScrollToEnd();
+        }
+    }
+
     private void OnSurfaceMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left)

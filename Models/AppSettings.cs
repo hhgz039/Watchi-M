@@ -52,6 +52,7 @@ public sealed class AppSettings
     public double LibraryFontSize { get; set; } = 13.0;
     public bool IsDarkTheme { get; set; }
     public double GlassOpacityPercent { get; set; } = 70.0;
+    public bool HasCompletedOnboarding { get; set; }
     public LibrarySortMode LibrarySortMode { get; set; } = LibrarySortMode.AddedDate;
     public bool LibrarySortDescending { get; set; } = true;
     public LibraryLayoutMode LibraryLayoutMode { get; set; } = LibraryLayoutMode.TwoColumn;

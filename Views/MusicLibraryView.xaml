@@ -2743,6 +2743,33 @@
                                                     Command="{Binding SettingsPanel.Updates.OpenRepositoryCommand}" />
                                         </Grid>
                                     </Border>
+
+                                    <!-- Card 4: Onboarding Guide Replay -->
+                                    <Border x:Name="SoftwareSettingsCard4"
+                                            Margin="0,12,0,0"
+                                            CornerRadius="20"
+                                            Background="{DynamicResource GlassCardBrush}"
+                                            BorderBrush="{DynamicResource GlassBorderBrush}"
+                                            BorderThickness="1"
+                                            Padding="16,14">
+                                        <Border.RenderTransform>
+                                            <TranslateTransform Y="0" />
+                                        </Border.RenderTransform>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <TextBlock Text="新手指引" FontSize="{DynamicResource LibTitleFontSize}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock Text="分步带你熟悉音乐库、主题、音效与黑胶显示等常用操作" FontSize="{DynamicResource LibMetaFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Content="重新打开新手指引" Height="28" Padding="12,0"
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource PanelPillButtonStyle}"
+                                                    Command="{Binding Player.OpenOnboardingGuideCommand}" />
+                                        </Grid>
+                                    </Border>
                                 </StackPanel>
                             </ScrollViewer>
                         </Grid>

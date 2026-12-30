@@ -1756,6 +1756,72 @@ public partial class MainWindow : Window
         AnimateReveal(CaptionButtonsBar, reveal: false, durationMs: 260);
     }
 
+    private bool _forceShowControls;
+
+    public Rect? GetControlButtonsBoundsInDip()
+    {
+        try
+        {
+            if (!IsLoaded || !IsVisible || ControlHotZone.ActualWidth < 1 || ControlHotZone.ActualHeight < 1)
+                return null;
+
+            PresentationSource? source = PresentationSource.FromVisual(this);
+            if (source?.CompositionTarget == null)
+                return null;
+
+            System.Windows.Point topLeftScreen = ControlHotZone.PointToScreen(new System.Windows.Point(0, 0));
+            System.Windows.Point bottomRightScreen = ControlHotZone.PointToScreen(new System.Windows.Point(ControlHotZone.ActualWidth, ControlHotZone.ActualHeight));
+            Matrix fromDevice = source.CompositionTarget.TransformFromDevice;
+            System.Windows.Point tl = fromDevice.Transform(topLeftScreen);
+            System.Windows.Point br = fromDevice.Transform(bottomRightScreen);
+            return new Rect(tl, br);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public Rect? GetVinylBoundsInDip()
+    {
+        try
+        {
+            if (!IsLoaded || !IsVisible || VinylHost.ActualWidth < 1 || VinylHost.ActualHeight < 1)
+                return null;
+
+            PresentationSource? source = PresentationSource.FromVisual(this);
+            if (source?.CompositionTarget == null)
+                return null;
+
+            System.Windows.Point topLeftScreen = VinylHost.PointToScreen(new System.Windows.Point(0, 0));
+            System.Windows.Point bottomRightScreen = VinylHost.PointToScreen(new System.Windows.Point(VinylHost.ActualWidth, VinylHost.ActualHeight));
+            Matrix fromDevice = source.CompositionTarget.TransformFromDevice;
+            System.Windows.Point tl = fromDevice.Transform(topLeftScreen);
+            System.Windows.Point br = fromDevice.Transform(bottomRightScreen);
+            return new Rect(tl, br);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public void SetForceShowControls(bool show)
+    {
+        if (_forceShowControls == show)
+            return;
+
+        _forceShowControls = show;
+        if (show)
+        {
+            AnimateReveal(ControlButtonsPanel, reveal: true, durationMs: 180);
+        }
+        else if (!ControlHotZone.IsMouseOver && !_viewModel.IsVolumePopupOpen && !_isDraggingProgress)
+        {
+            AnimateReveal(ControlButtonsPanel, reveal: false, durationMs: 260);
+        }
+    }
+
     private void OnControlZoneMouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
         AnimateReveal(ControlButtonsPanel, reveal: true, durationMs: 180);
@@ -1763,7 +1829,7 @@ public partial class MainWindow : Window
 
     private void OnControlZoneMouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (_viewModel.IsVolumePopupOpen || _isDraggingProgress)
+        if (_forceShowControls || _viewModel.IsVolumePopupOpen || _isDraggingProgress)
             return;
 
         AnimateReveal(ControlButtonsPanel, reveal: false, durationMs: 260);
@@ -1771,7 +1837,7 @@ public partial class MainWindow : Window
 
     private void OnVolumePopupClosed(object? sender, EventArgs e)
     {
-        if (!ControlHotZone.IsMouseOver)
+        if (!_forceShowControls && !ControlHotZone.IsMouseOver)
         {
             AnimateReveal(ControlButtonsPanel, reveal: false, durationMs: 260);
         }

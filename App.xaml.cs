@@ -33,6 +33,7 @@ public partial class App : Application
     private LibraryViewModel? _libraryViewModel;
     private MainWindow? _mainWindow;
     private PanelWindow? _panelWindow;
+    private OnboardingGuideService? _onboardingGuideService;
     private Mutex? _singleInstanceMutex;
     private CancellationTokenSource? _pipeServerCts;
     private bool _ownsSingleInstanceMutex;
@@ -149,6 +150,14 @@ public partial class App : Application
         _mainWindow.InitializeSavedPosition(left, top);
 
         _panelWindow = new PanelWindow(_panelViewModel, _mainViewModel, themeService);
+        _onboardingGuideService = new OnboardingGuideService(
+            _mainWindow,
+            _panelWindow,
+            _mainViewModel,
+            _libraryViewModel,
+            _panelViewModel,
+            themeService,
+            SaveSettingsSnapshot);
 
         WireEvents();
         StartSingleInstancePipeServer();
@@ -169,6 +178,17 @@ public partial class App : Application
 
         // Delayed non-blocking auto-check; skipped for dev/unmanaged ZIP or within 24h throttle window.
         _updateService.ScheduleAutoCheck();
+
+        if (!_mainViewModel.HasCompletedOnboarding)
+        {
+            _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () =>
+            {
+                if (!_disposedOrShuttingDown() && _mainWindow is { IsVisible: true })
+                {
+                    _onboardingGuideService?.Start(isManualReplay: false);
+                }
+            });
+        }
     }
 
     private static void TryForwardArgsToPrimaryInstance(string[] args)
@@ -244,6 +264,7 @@ public partial class App : Application
             return;
 
         _mainViewModel.TogglePanelRequested += (_, _) => ToggleFloatingPanel();
+        _mainViewModel.OpenOnboardingGuideRequested += (_, _) => _onboardingGuideService?.Start(isManualReplay: true);
         _mainViewModel.MinimizeToTrayRequested += (_, _) => MinimizeToTray();
         _mainViewModel.ExitApplicationRequested += (_, _) => ShutdownGracefully();
         _mainViewModel.PersistStateRequested += (_, _) => SaveSettingsSnapshot();
@@ -456,6 +477,7 @@ public partial class App : Application
     private void MinimizeToTray()
     {
         ShaderAccelerationService.Instance.SetUiIdle(true);
+        _onboardingGuideService?.Stop(markCompleted: false);
         _panelWindow?.HideWithFade();
         _mainWindow?.Hide();
     }
@@ -610,6 +632,8 @@ public partial class App : Application
         {
             LogDiagnostic("SaveLibraryOnShutdown", ex);
         }
+        try { _onboardingGuideService?.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposeOnboardingGuide", ex); }
+        _onboardingGuideService = null;
         try { _libraryViewModel?.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposeLibraryViewModel", ex); }
         try { _mainViewModel?.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposeMainViewModel", ex); }
         try { _panelViewModel?.Dispose(); } catch (Exception ex) { LogDiagnostic("DisposePanelViewModel", ex); }

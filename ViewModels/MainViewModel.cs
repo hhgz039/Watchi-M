@@ -276,6 +276,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private double _glassOpacityPercent = 70.0;
 
+    [ObservableProperty]
+    private bool _hasCompletedOnboarding;
+
     public string ThemeName => IsDarkTheme ? "墨璃" : "云璃";
 
     public double CurrentLyricFontSize
@@ -371,6 +374,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private string? _statusNotification;
 
     public event EventHandler? TogglePanelRequested;
+    public event EventHandler? OpenOnboardingGuideRequested;
     public event EventHandler? MinimizeWindowRequested;
     public event EventHandler? ToggleMaximizeRequested;
     public event EventHandler? MinimizeToTrayRequested;
@@ -500,6 +504,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _themeService.ApplyLibraryTypographyAndScale(LibraryFontSize, LibraryAutoScale);
         GlassOpacityPercent = Math.Clamp(settings.GlassOpacityPercent, 35.0, 100.0);
         _themeService.SetGlassOpacity(GlassOpacityPercent);
+        HasCompletedOnboarding = settings.HasCompletedOnboarding;
         IsDarkTheme = settings.IsDarkTheme;
         _themeService.ApplyTheme(IsDarkTheme, animate: false);
         _trayIconService.ApplyTheme(IsDarkTheme);
@@ -648,6 +653,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             LibraryHeight = LibraryHeight,
             LibraryFontSize = LibraryFontSize,
             GlassOpacityPercent = GlassOpacityPercent,
+            HasCompletedOnboarding = HasCompletedOnboarding,
             IsDarkTheme = IsDarkTheme,
             LibrarySortMode = LibrarySortMode,
             LibrarySortDescending = LibrarySortDescending,
@@ -1459,6 +1465,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void TogglePanel()
     {
         TogglePanelRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void OpenOnboardingGuide()
+    {
+        OpenOnboardingGuideRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
