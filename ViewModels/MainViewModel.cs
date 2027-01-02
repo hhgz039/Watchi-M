@@ -164,24 +164,45 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LyricFarOpacity))]
     [NotifyPropertyChangedFor(nameof(LyricMidOpacity))]
+    private bool _isLyricContrastBoostEnabled = true;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LyricOutlineShadowOpacity))]
     [NotifyPropertyChangedFor(nameof(LyricOutlineBlurRadius))]
     [NotifyPropertyChangedFor(nameof(PreviewLyricGlowOpacity))]
-    private bool _isLyricContrastBoostEnabled = true;
+    private double _lyricOutlineStrength = 12.0;
 
-    public double LyricFarOpacity => IsLyricContrastBoostEnabled ? 0.56 : 0.28;
-    public double LyricMidOpacity => IsLyricContrastBoostEnabled ? 0.80 : 0.58;
-    public double LyricOutlineShadowOpacity => (IsLyricContrastBoostEnabled && ShaderAccelerationService.Instance.EffectScale > 0.05)
-        ? Math.Round(0.82 * ShaderAccelerationService.Instance.EffectScale, 3)
-        : 0.0;
+    public double LyricFarOpacity => IsLyricContrastBoostEnabled ? 0.66 : 0.34;
+    public double LyricMidOpacity => IsLyricContrastBoostEnabled ? 0.88 : 0.64;
+    public double LyricOutlineShadowOpacity
+    {
+        get
+        {
+            double effectScale = ShaderAccelerationService.Instance.EffectScale;
+            if (LyricOutlineStrength <= 0.5 || effectScale <= 0.05)
+                return 0.0;
+
+            double t = Math.Clamp(LyricOutlineStrength / 100.0, 0.0, 1.0);
+            return Math.Round((0.18 + 0.72 * t) * effectScale, 3);
+        }
+    }
     public double PreviewLyricGlowOpacity => IsDarkTheme
-        ? Math.Round(LyricOutlineShadowOpacity * 0.65, 3)
-        : Math.Round(LyricOutlineShadowOpacity * 0.18, 3);
-    public double LyricOutlineBlurRadius => IsLyricContrastBoostEnabled
-        ? Math.Round(3.8 * ShaderAccelerationService.Instance.EffectScale, 2)
-        : 0.0;
+        ? Math.Round(LyricOutlineShadowOpacity * 0.85, 3)
+        : Math.Round(LyricOutlineShadowOpacity * 0.55, 3);
+    public double LyricOutlineBlurRadius
+    {
+        get
+        {
+            double effectScale = ShaderAccelerationService.Instance.EffectScale;
+            if (LyricOutlineStrength <= 0.5 || effectScale <= 0.05)
+                return 0.0;
+
+            double t = Math.Clamp(LyricOutlineStrength / 100.0, 0.0, 1.0);
+            return Math.Round((1.1 + 4.4 * t) * effectScale, 2);
+        }
+    }
     public double UltraTiltMidBlurRadius => 0.0;
-    public double UltraTiltFarBlurRadius => Math.Round(1.6 * ShaderAccelerationService.Instance.EffectScale, 2);
+    public double UltraTiltFarBlurRadius => Math.Round(0.85 * ShaderAccelerationService.Instance.EffectScale, 2);
 
     private bool _isSuppressingShaderSync;
 
@@ -190,6 +211,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(UseGpuShaderEffects))]
     [NotifyPropertyChangedFor(nameof(UseSoftwareFallbackEffects))]
     private bool _isShaderAccelerationEnabled = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShaderAccelerationStatusText))]
+    [NotifyPropertyChangedFor(nameof(UseGpuShaderEffects))]
+    [NotifyPropertyChangedFor(nameof(UseSoftwareFallbackEffects))]
+    private PerformanceMode _performanceMode = PerformanceMode.Auto;
+
+    public IReadOnlyList<LocalizedChoice<PerformanceMode>> PerformanceModeOptions { get; } =
+    [
+        new(PerformanceMode.PerformanceFirst, "StrPerf_First"),
+        new(PerformanceMode.Auto, "StrPerf_Auto"),
+        new(PerformanceMode.PowerSaver, "StrPerf_PowerSaver")
+    ];
 
     public int HardwareRenderTier => ShaderAccelerationService.Instance.RenderTier;
 
@@ -252,7 +286,65 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(PreviewLyricGlowOpacity))]
     private bool _isDarkTheme;
 
-    public string ThemeName => IsDarkTheme ? "墨璃" : "云璃";
+    [ObservableProperty]
+    private double _glassOpacityPercent = 70.0;
+
+    [ObservableProperty]
+    private bool _hasCompletedOnboarding;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChineseLanguage))]
+    [NotifyPropertyChangedFor(nameof(IsEnglishLanguage))]
+    [NotifyPropertyChangedFor(nameof(IsJapaneseLanguage))]
+    [NotifyPropertyChangedFor(nameof(IsKoreanLanguage))]
+    private string _language = AppLanguage.ZhCN;
+
+    public bool IsChineseLanguage => Language == AppLanguage.ZhCN;
+    public bool IsEnglishLanguage => Language == AppLanguage.EnUS;
+    public bool IsJapaneseLanguage => Language == AppLanguage.JaJP;
+    public bool IsKoreanLanguage => Language == AppLanguage.KoKR;
+
+    public IReadOnlyList<LocalizedChoice<string>> LanguageOptions { get; } =
+    [
+        new(AppLanguage.ZhCN, "简体中文", isLiteral: true),
+        new(AppLanguage.EnUS, "English", isLiteral: true),
+        new(AppLanguage.JaJP, "日本語", isLiteral: true),
+        new(AppLanguage.KoKR, "한국어", isLiteral: true)
+    ];
+
+    public IReadOnlyList<LocalizedChoice<LyricDisplayMode>> LyricDisplayModeOptions { get; } =
+    [
+        new(LyricDisplayMode.Classic, "StrSet_ModeClassic"),
+        new(LyricDisplayMode.UltraTilt3D, "StrSet_ModeUltraTilt"),
+        new(LyricDisplayMode.Perspective3D, "StrSet_Mode3D"),
+        new(LyricDisplayMode.Hidden, "StrSet_ModeHidden")
+    ];
+
+    public IReadOnlyList<LocalizedChoice<VinylDisplayMode>> VinylDisplayModeOptions { get; } =
+    [
+        new(VinylDisplayMode.Classic, "StrSet_ModeClassic"),
+        new(VinylDisplayMode.Tilt3D, "StrSet_Mode3D"),
+        new(VinylDisplayMode.Pulse3D, "StrSet_VinylPulse"),
+        new(VinylDisplayMode.ChibiModel, "StrSet_VinylModel"),
+        new(VinylDisplayMode.Hidden, "StrSet_ModeHidden")
+    ];
+
+    public IReadOnlyList<LocalizedChoice<PlayerModelKind>> PlayerModelOptions { get; } =
+    [
+        new(PlayerModelKind.DaFeiYu, "StrSet_ModelDaFeiYu"),
+        new(PlayerModelKind.Miku, "miku", isLiteral: true)
+    ];
+
+    public IReadOnlyList<LocalizedChoice<VinylSpindleMode>> VinylSpindleModeOptions { get; } =
+    [
+        new(VinylSpindleMode.FrostedCap, "StrSet_SpindleCap"),
+        new(VinylSpindleMode.SubtleHole, "StrSet_SpindleHole"),
+        new(VinylSpindleMode.Hidden, "StrSet_SpindleHidden")
+    ];
+
+    public string ThemeName => LocalizationService.Instance.GetString(IsDarkTheme ? "StrTheme_Dark" : "StrTheme_Light");
+    public string ThemeLabelText => LocalizationService.Instance.Format("StrTheme_LabelFmt", ThemeName);
+    public string LibraryAutoScaleText => LocalizationService.Instance.Format("StrSet_AutoScaleFmt", LibraryAutoScale);
 
     public double CurrentLyricFontSize
     {
@@ -329,7 +421,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CurrentLyricFontSize))]
-    private string _currentLyricText = "拖入音乐文件或文件夹开始聆听";
+    private string _currentLyricText = LocalizationService.Instance.GetString("StrPlayer_DefaultLyric");
 
     [ObservableProperty]
     private string _nextLyricText = string.Empty;
@@ -347,6 +439,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private string? _statusNotification;
 
     public event EventHandler? TogglePanelRequested;
+    public event EventHandler? OpenOnboardingGuideRequested;
     public event EventHandler? MinimizeWindowRequested;
     public event EventHandler? ToggleMaximizeRequested;
     public event EventHandler? MinimizeToTrayRequested;
@@ -355,11 +448,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public string LoopModeTooltip => PlaybackMode switch
     {
-        PlaybackMode.ListLoop => "列表循环",
-        PlaybackMode.SingleLoop => "单曲循环",
-        PlaybackMode.Sequential => "顺序播放",
-        PlaybackMode.Shuffle => "随机播放",
-        _ => "列表循环"
+        PlaybackMode.ListLoop => LocalizationService.Instance.GetString("StrMode_ListLoop"),
+        PlaybackMode.SingleLoop => LocalizationService.Instance.GetString("StrMode_SingleLoop"),
+        PlaybackMode.Sequential => LocalizationService.Instance.GetString("StrMode_Sequential"),
+        PlaybackMode.Shuffle => LocalizationService.Instance.GetString("StrMode_Shuffle"),
+        _ => LocalizationService.Instance.GetString("StrMode_ListLoop")
     };
 
     public MainViewModel(
@@ -386,6 +479,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _playlistService.NextTrackInvalidated += OnPlaylistNextTrackInvalidated;
         ShaderAccelerationService.Instance.TelemetryUpdated += OnShaderTelemetryUpdated;
         ShaderAccelerationService.Instance.SchedulingChanged += OnShaderSchedulingChanged;
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
 
         _progressTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -461,18 +555,24 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ? settings.PlayerModelKind
             : PlayerModelKind.DaFeiYu;
         IsLyricContrastBoostEnabled = settings.IsLyricContrastBoostEnabled;
+        LyricOutlineStrength = Math.Clamp(settings.LyricOutlineStrength, 0.0, 100.0);
         _isSuppressingShaderSync = true;
         try
         {
             IsShaderAccelerationEnabled = settings.IsShaderAccelerationEnabled;
+            PerformanceMode = Enum.IsDefined(settings.PerformanceMode) ? settings.PerformanceMode : PerformanceMode.Auto;
         }
         finally
         {
             _isSuppressingShaderSync = false;
         }
-        ShaderAccelerationService.Instance.Configure(IsShaderAccelerationEnabled);
+        ShaderAccelerationService.Instance.Configure(IsShaderAccelerationEnabled, PerformanceMode);
         RefreshShaderDerivedProperties();
         _themeService.ApplyLibraryTypographyAndScale(LibraryFontSize, LibraryAutoScale);
+        GlassOpacityPercent = Math.Clamp(settings.GlassOpacityPercent, 35.0, 100.0);
+        _themeService.SetGlassOpacity(GlassOpacityPercent);
+        HasCompletedOnboarding = settings.HasCompletedOnboarding;
+        Language = AppLanguage.Normalize(settings.Language);
         IsDarkTheme = settings.IsDarkTheme;
         _themeService.ApplyTheme(IsDarkTheme, animate: false);
         _trayIconService.ApplyTheme(IsDarkTheme);
@@ -516,7 +616,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             Application.Current?.Dispatcher.BeginInvoke(() =>
-                ShowNotification($"恢复上次播放列表失败：{ex.Message}"));
+                ShowNotification(LocalizationService.Instance.Format("StrMsg_RestorePlaylistFailed", ex.Message)));
         }
     }
 
@@ -615,10 +715,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
             VinylDisplayMode = VinylDisplayMode,
             PlayerModelKind = PlayerModelKind,
             IsShaderAccelerationEnabled = IsShaderAccelerationEnabled,
+            PerformanceMode = PerformanceMode,
             IsLyricContrastBoostEnabled = IsLyricContrastBoostEnabled,
+            LyricOutlineStrength = LyricOutlineStrength,
             LibraryWidth = LibraryWidth,
             LibraryHeight = LibraryHeight,
             LibraryFontSize = LibraryFontSize,
+            GlassOpacityPercent = GlassOpacityPercent,
+            HasCompletedOnboarding = HasCompletedOnboarding,
+            Language = Language,
             IsDarkTheme = IsDarkTheme,
             LibrarySortMode = LibrarySortMode,
             LibrarySortDescending = LibrarySortDescending,
@@ -632,6 +737,47 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IsDarkTheme = !IsDarkTheme;
     }
 
+    [RelayCommand]
+    private void SelectLanguage(string? languageCode)
+    {
+        Language = AppLanguage.Normalize(languageCode);
+    }
+
+    partial void OnLanguageChanged(string value)
+    {
+        string normalized = AppLanguage.Normalize(value);
+        if (!string.Equals(value, normalized, StringComparison.Ordinal))
+        {
+            Language = normalized;
+            return;
+        }
+        LocalizationService.Instance.SetLanguage(normalized);
+        PersistStateRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        foreach (var opt in PerformanceModeOptions) opt.RefreshLabel();
+        foreach (var opt in LyricDisplayModeOptions) opt.RefreshLabel();
+        foreach (var opt in VinylDisplayModeOptions) opt.RefreshLabel();
+        foreach (var opt in PlayerModelOptions) opt.RefreshLabel();
+        foreach (var opt in VinylSpindleModeOptions) opt.RefreshLabel();
+        OnPropertyChanged(nameof(ThemeName));
+        OnPropertyChanged(nameof(ThemeLabelText));
+        OnPropertyChanged(nameof(LibraryAutoScaleText));
+        OnPropertyChanged(nameof(LoopModeTooltip));
+        OnPropertyChanged(nameof(ShaderAccelerationStatusText));
+        if (CurrentTrack == null)
+        {
+            CurrentLyricText = LocalizationService.Instance.GetString("StrPlayer_DefaultLyric");
+            _trayIconService.UpdateTooltip(LocalizationService.Instance.GetString("StrApp_Tooltip"));
+        }
+        else if (!HasTimedLyrics)
+        {
+            NextLyricText = LocalizationService.Instance.GetString("StrPlayer_NoLyric");
+        }
+    }
+
     partial void OnIsTopmostChanged(bool value)
     {
         _trayIconService.UpdateTopmostState(value);
@@ -642,6 +788,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         _themeService.ApplyTheme(value, animate: true);
         _trayIconService.ApplyTheme(value);
+        OnPropertyChanged(nameof(ThemeLabelText));
         PersistStateRequested?.Invoke(this, EventArgs.Empty);
     }
 
@@ -650,9 +797,36 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (_isSuppressingShaderSync)
             return;
 
-        ShaderAccelerationService.Instance.Configure(value);
+        ShaderAccelerationService.Instance.Configure(value, PerformanceMode);
         RefreshShaderDerivedProperties();
         PersistStateRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    partial void OnPerformanceModeChanged(PerformanceMode value)
+    {
+        if (_isSuppressingShaderSync)
+            return;
+
+        ShaderAccelerationService.Instance.Configure(IsShaderAccelerationEnabled, value);
+        RefreshShaderDerivedProperties();
+        PersistStateRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetUiIdle(bool isIdle)
+    {
+        if (_disposed)
+            return;
+
+        int targetMs = isIdle ? 900 : ShaderAccelerationService.Instance.ProgressTimerIntervalMs;
+        if ((int)_progressTimer.Interval.TotalMilliseconds != targetMs)
+        {
+            _progressTimer.Interval = TimeSpan.FromMilliseconds(targetMs);
+        }
+
+        if (!isIdle && IsPlaying && _audioEngine.IsLoaded && !_isScrubbing && _pendingSeekOps == 0)
+        {
+            ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: true);
+        }
     }
 
     private void OnShaderTelemetryUpdated(object? sender, bool effectChanged)
@@ -672,7 +846,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (_disposed)
             return;
 
-        int targetMs = ShaderAccelerationService.Instance.ProgressTimerIntervalMs;
+        int targetMs = ShaderAccelerationService.Instance.IsUiIdle
+            ? 900
+            : ShaderAccelerationService.Instance.ProgressTimerIntervalMs;
         if ((int)_progressTimer.Interval.TotalMilliseconds != targetMs)
         {
             _progressTimer.Interval = TimeSpan.FromMilliseconds(targetMs);
@@ -793,6 +969,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
         PersistStateRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    partial void OnLyricOutlineStrengthChanged(double value)
+    {
+        double clamped = Math.Clamp(Math.Round(value), 0.0, 100.0);
+        if (Math.Abs(clamped - value) > 0.001)
+        {
+            LyricOutlineStrength = clamped;
+            return;
+        }
+        PersistStateRequested?.Invoke(this, EventArgs.Empty);
+    }
+
     partial void OnVinylSpindleModeChanged(VinylSpindleMode value)
     {
         PersistStateRequested?.Invoke(this, EventArgs.Empty);
@@ -881,12 +1068,33 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         PlayerFontSize = 22.0;
         LyricLineSpacing = 5.0;
+        LyricOutlineStrength = 12.0;
+        Lyrics3DAngle = 38.0;
+        IsLyricContrastBoostEnabled = true;
+    }
+
+    partial void OnGlassOpacityPercentChanged(double value)
+    {
+        double clamped = Math.Clamp(Math.Round(value), 35.0, 100.0);
+        if (Math.Abs(clamped - value) > 0.001)
+        {
+            GlassOpacityPercent = clamped;
+            return;
+        }
+        _themeService.SetGlassOpacity(clamped);
+        PersistStateRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
     private void ResetLibraryTypography()
     {
         LibraryFontSize = 13.0;
+    }
+
+    [RelayCommand]
+    private void ResetGlassOpacity()
+    {
+        GlassOpacityPercent = 70.0;
     }
 
     public void AdjustPlayerScale(double delta)
@@ -896,7 +1104,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void ImportAndPlayPaths(IEnumerable<string> paths, bool autoPlay = true)
     {
-        RunFireAndForgetSafe(ImportAndPlayPathsAsync(paths.ToList(), autoPlay), "导入音频");
+        RunFireAndForgetSafe(ImportAndPlayPathsAsync(paths.ToList(), autoPlay), LocalizationService.Instance.GetString("StrMsg_OpImportAudio"));
     }
 
     public async Task ImportAndPlayPathsAsync(IReadOnlyList<string> pathList, bool autoPlay = true)
@@ -917,7 +1125,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void LoadLrcFromFile(string lrcPath)
     {
-        RunFireAndForgetSafe(LoadLrcFromFileAsync(lrcPath), "加载歌词");
+        RunFireAndForgetSafe(LoadLrcFromFileAsync(lrcPath), LocalizationService.Instance.GetString("StrMsg_OpLoadLrc"));
     }
 
     private void RunFireAndForgetSafe(Task task, string operationName)
@@ -927,8 +1135,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             {
                 if (_disposed)
                     return;
-                string msg = t.Exception?.GetBaseException().Message ?? "未知错误";
-                Application.Current?.Dispatcher.BeginInvoke(() => ShowNotification($"{operationName}失败：{msg}"));
+                string msg = t.Exception?.GetBaseException().Message ?? LocalizationService.Instance.GetString("StrCommon_UnknownError");
+                Application.Current?.Dispatcher.BeginInvoke(() => ShowNotification(LocalizationService.Instance.Format("StrMsg_OpFailed", operationName, msg)));
             },
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted,
@@ -1028,7 +1236,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
                 if (!exists)
                 {
-                    ShowNotification($"文件不存在：{Path.GetFileName(track.FilePath)}");
+                    ShowNotification(LocalizationService.Instance.Format("StrMsg_FileMissing", Path.GetFileName(track.FilePath)));
                     return;
                 }
 
@@ -1101,7 +1309,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     if (!ct.IsCancellationRequested && !_disposed && arrivalOrder == Volatile.Read(ref _latestCommittedArrivalOrder))
                     {
                         SyncUiWithActualAudioStateAfterFailedLoad();
-                        ShowNotification($"播放失败：{ex.Message}");
+                        ShowNotification(LocalizationService.Instance.Format("StrMsg_PlayFailed", ex.Message));
                     }
                 }
                 finally
@@ -1122,7 +1330,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             if (!_disposed)
             {
-                ShowNotification($"切歌失败：{ex.Message}");
+                ShowNotification(LocalizationService.Instance.Format("StrMsg_SwitchTrackFailed", ex.Message));
             }
         }
     }
@@ -1173,7 +1381,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         TrackItem? prepared = await Task.Run(() => _playlistService.CreateTrackFromFileOrHint(filePath, metadataHint));
         if (prepared == null)
         {
-            ShowNotification($"文件不存在或格式不支持：{Path.GetFileName(filePath)}");
+            ShowNotification(LocalizationService.Instance.Format("StrMsg_FileMissingOrUnsupported", Path.GetFileName(filePath)));
             return false;
         }
 
@@ -1188,7 +1396,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             queued = true;
             if (isAlreadyPlaying)
             {
-                ShowNotification($"当前正在播放：{track.DisplayTitle}");
+                ShowNotification(LocalizationService.Instance.Format("StrMsg_NowPlaying", track.DisplayTitle));
                 return;
             }
 
@@ -1199,7 +1407,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             }
 
             PersistStateRequested?.Invoke(this, EventArgs.Empty);
-            ShowNotification($"下一首将播放：{track.DisplayTitle}");
+            ShowNotification(LocalizationService.Instance.Format("StrMsg_NextWillPlay", track.DisplayTitle));
         }).Task.Unwrap();
 
         return queued;
@@ -1295,7 +1503,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             if (!_disposed)
             {
-                ShowNotification($"进度跳转失败：{ex.Message}");
+                ShowNotification(LocalizationService.Instance.Format("StrMsg_SeekFailed", ex.Message));
             }
         }
         finally
@@ -1357,7 +1565,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            ShowNotification($"播放控制失败：{ex.Message}");
+            ShowNotification(LocalizationService.Instance.Format("StrMsg_ControlFailed", ex.Message));
         }
     }
 
@@ -1400,6 +1608,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void TogglePanel()
     {
         TogglePanelRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void OpenOnboardingGuide()
+    {
+        OpenOnboardingGuideRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
@@ -1632,8 +1846,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnProgressTick(object? sender, EventArgs e)
     {
+        bool isUiIdle = ShaderAccelerationService.Instance.IsUiIdle;
         long now = Stopwatch.GetTimestamp();
-        if (_lastProgressTickStamp > 0)
+        if (!isUiIdle && _lastProgressTickStamp > 0)
         {
             double elapsedMs = (now - _lastProgressTickStamp) * 1000.0 / Stopwatch.Frequency;
             double lagMs = elapsedMs - _progressTimer.Interval.TotalMilliseconds;
@@ -1642,9 +1857,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 ShaderAccelerationService.Instance.ReportUiDispatchLag(lagMs);
             }
         }
-        _lastProgressTickStamp = now;
+        _lastProgressTickStamp = isUiIdle ? 0 : now;
 
-        int desiredMs = ShaderAccelerationService.Instance.ProgressTimerIntervalMs;
+        int desiredMs = isUiIdle ? 900 : ShaderAccelerationService.Instance.ProgressTimerIntervalMs;
         if ((int)_progressTimer.Interval.TotalMilliseconds != desiredMs)
         {
             _progressTimer.Interval = TimeSpan.FromMilliseconds(desiredMs);
@@ -1656,7 +1871,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (!_audioEngine.IsPlaying || _isScrubbing || _pendingSeekOps > 0)
             return;
 
-        ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: false);
+        if (!isUiIdle)
+        {
+            ApplyPositionAndLyricsFromEngine(forceNotifyLyrics: false);
+        }
         MaybeScheduleNextTrackPreparation();
     }
 
@@ -1847,7 +2065,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 Prev2LyricText = string.Empty;
                 PreviousLyricText = CurrentTrack.DisplayArtist;
                 CurrentLyricText = CurrentTrack.DisplayTitle;
-                NextLyricText = "暂无歌词（可拖入 .lrc 歌词文件）";
+                NextLyricText = LocalizationService.Instance.GetString("StrPlayer_NoLyric");
                 Next2LyricText = string.Empty;
             }
             else
@@ -1914,10 +2132,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Next2Lyric = null;
         Prev2LyricText = string.Empty;
         PreviousLyricText = "Watchi M";
-        CurrentLyricText = "拖入音乐文件或文件夹开始聆听";
+        CurrentLyricText = LocalizationService.Instance.GetString("StrPlayer_DefaultLyric");
         NextLyricText = string.Empty;
         Next2LyricText = string.Empty;
-        _trayIconService.UpdateTooltip("Watchi M - 桌面悬浮音乐播放器");
+        _trayIconService.UpdateTooltip(LocalizationService.Instance.GetString("StrApp_Tooltip"));
     }
 
     private void OnAudioPlaybackStateChanged(object? sender, bool playing)
@@ -2009,7 +2227,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             if (!_disposed)
             {
-                ShowNotification($"切歌状态更新失败：{ex.Message}");
+                ShowNotification(LocalizationService.Instance.Format("StrMsg_TrackStateFailed", ex.Message));
             }
         }
     }
@@ -2053,7 +2271,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
 
         StatusNotification = message;
-        _trayIconService.ShowBalloon("Watchi M 音频提示", message);
+        _trayIconService.ShowBalloon(LocalizationService.Instance.GetString("StrApp_AudioAlertTitle"), message);
     }
 
     public void ShowTransientNotification(string message) => ShowNotification(message);

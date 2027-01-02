@@ -44,6 +44,32 @@ public static class Lyrics3DMeshHelper
         return (mesh, cameraPos, pivotCenter);
     }
 
+    /// <summary>
+    /// Builds a flat 1:1 perspective-matched quad for 2x supersampled lyric rendering (zero distortion, HighQuality downsampling).
+    /// </summary>
+    public static (MeshGeometry3D Mesh, Point3D CameraPosition) BuildFlatGeometry(
+        double viewportWidth,
+        double viewportHeight)
+    {
+        double wDip = Math.Max(200.0, viewportWidth);
+        double hDip = Math.Max(120.0, viewportHeight);
+
+        double halfW = wDip / (2.0 * UnitsPerHundredDip);
+        double halfH = hDip / (2.0 * UnitsPerHundredDip);
+
+        MeshGeometry3D mesh = BuildSubdividedMesh(
+            cols: 2,
+            rows: 2,
+            leftX: -halfW,
+            planeW: 2.0 * halfW,
+            planeH: 2.0 * halfH,
+            applyRibbonCurve: false);
+
+        double halfFovRad = (LyricsFieldOfViewDegrees * 0.5) * Math.PI / 180.0;
+        double cameraZ = halfW / Math.Tan(halfFovRad);
+        return (mesh, new Point3D(0.0, 0.0, cameraZ));
+    }
+
     public static (MeshGeometry3D Mesh, Point3D CameraPosition) BuildVinylGeometry(double sizeDip)
     {
         double s = Math.Max(160.0, sizeDip);

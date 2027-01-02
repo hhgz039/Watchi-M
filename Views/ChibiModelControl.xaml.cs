@@ -46,11 +46,13 @@ public partial class ChibiModelControl : UserControl
     private bool _isPointerDown;
     private bool _isRenderingHooked;
     private int _loadGeneration;
+    private CancellationTokenSource? _loadCts;
     private LoadedPlayerModel? _loadedModel;
     private PlayerModelKind? _loadedModelKind;
     private Window? _hostWindow;
     private bool _isHostMinimized;
     private long _lastTimestamp;
+    private long _lastDrawnTimestamp;
     private double _accumulatedDt;
     private double _currentVelocityDegPerSec;
     private double _currentAngle;
@@ -112,6 +114,17 @@ public partial class ChibiModelControl : UserControl
     {
         DetachHostWindow();
         StopRenderLoop();
+        CancelPendingModelLoad();
+    }
+
+    private void CancelPendingModelLoad()
+    {
+        var old = Interlocked.Exchange(ref _loadCts, null);
+        if (old != null)
+        {
+            try { old.Cancel(); } catch { }
+            old.Dispose();
+        }
     }
 
     private void AttachHostWindow()
@@ -124,8 +137,9 @@ public partial class ChibiModelControl : UserControl
         _hostWindow = owner;
         if (_hostWindow != null)
         {
-            _isHostMinimized = _hostWindow.WindowState == WindowState.Minimized;
+            _isHostMinimized = _hostWindow.WindowState == WindowState.Minimized || !_hostWindow.IsVisible;
             _hostWindow.StateChanged += OnHostWindowStateChanged;
+            _hostWindow.IsVisibleChanged += OnHostWindowIsVisibleChanged;
         }
     }
 
@@ -134,17 +148,24 @@ public partial class ChibiModelControl : UserControl
         if (_hostWindow != null)
         {
             _hostWindow.StateChanged -= OnHostWindowStateChanged;
+            _hostWindow.IsVisibleChanged -= OnHostWindowIsVisibleChanged;
             _hostWindow = null;
         }
         _isHostMinimized = false;
     }
 
+    private void OnHostWindowIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        => SyncHostVisibilityState();
+
     private void OnHostWindowStateChanged(object? sender, EventArgs e)
+        => SyncHostVisibilityState();
+
+    private void SyncHostVisibilityState()
     {
         if (_hostWindow == null)
             return;
 
-        _isHostMinimized = _hostWindow.WindowState == WindowState.Minimized;
+        _isHostMinimized = _hostWindow.WindowState == WindowState.Minimized || !_hostWindow.IsVisible;
         if (_isHostMinimized)
         {
             StopRenderLoop();
@@ -182,10 +203,18 @@ public partial class ChibiModelControl : UserControl
             return;
 
         int gen = ++_loadGeneration;
+        var cts = new CancellationTokenSource();
+        var oldCts = Interlocked.Exchange(ref _loadCts, cts);
+        if (oldCts != null)
+        {
+            try { oldCts.Cancel(); } catch { }
+            oldCts.Dispose();
+        }
+
         try
         {
-            LoadedPlayerModel loaded = await ChibiModelMeshHelper.LoadForViewportAsync(requestedKind);
-            if (gen != _loadGeneration || ModelKind != requestedKind)
+            LoadedPlayerModel loaded = await ChibiModelMeshHelper.LoadForViewportAsync(requestedKind, cts.Token);
+            if (cts.IsCancellationRequested || gen != _loadGeneration || ModelKind != requestedKind)
                 return;
 
             _loadedModel = loaded;
@@ -196,8 +225,13 @@ public partial class ChibiModelControl : UserControl
 
             if (IsVisible)
             {
-                ModelViewport.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(220)));
+                var fadeIn = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(220));
+                ShaderAccelerationService.ConfigureTimeline(fadeIn);
+                ModelViewport.BeginAnimation(OpacityProperty, fadeIn);
             }
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
@@ -306,6 +340,7 @@ public partial class ChibiModelControl : UserControl
             return;
 
         _lastTimestamp = Stopwatch.GetTimestamp();
+        _lastDrawnTimestamp = _lastTimestamp;
         _accumulatedDt = 0.0;
         CompositionTarget.Rendering += OnCompositionRendering;
         _isRenderingHooked = true;
@@ -341,16 +376,21 @@ public partial class ChibiModelControl : UserControl
         if (rawDt > 0.05)
             rawDt = 0.05;
 
-        double targetInterval = (ModelKind == PlayerModelKind.Miku && !IsSpinning)
-            ? ShaderAccelerationService.Instance.PausedModelFrameIntervalSeconds
-            : ShaderAccelerationService.Instance.MinFrameIntervalSeconds;
+        double targetInterval = ShaderAccelerationService.Instance.GetActiveModelFrameIntervalSeconds(
+            isPausedMotion: !IsSpinning);
 
         _accumulatedDt += rawDt;
         if (_accumulatedDt < targetInterval)
             return;
 
-        double dt = _accumulatedDt;
-        _accumulatedDt = 0.0;
+        double carried = targetInterval > 0.0
+            ? Math.Min(targetInterval * 0.45, _accumulatedDt - targetInterval)
+            : 0.0;
+        double dt = _accumulatedDt - carried;
+        _accumulatedDt = carried;
+        double frameWallDelta = (now - _lastDrawnTimestamp) / (double)Stopwatch.Frequency;
+        _lastDrawnTimestamp = now;
+        ShaderAccelerationService.Instance.RecordRenderedFrame(frameWallDelta);
 
         if (ModelKind == PlayerModelKind.Miku)
         {

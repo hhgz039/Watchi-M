@@ -19,9 +19,9 @@ public sealed class FileDialogService
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "选择音频文件",
+            Title = LocalizationService.Instance.GetString("StrDlg_PickAudioTitle"),
             Multiselect = true,
-            Filter = "音频文件 (*.mp3;*.flac;*.wav;*.ogg;*.opus;*.m4a;*.aac;*.wma;*.aiff;*.aif)|*.mp3;*.flac;*.wav;*.ogg;*.opus;*.m4a;*.aac;*.wma;*.aiff;*.aif|所有文件 (*.*)|*.*"
+            Filter = LocalizationService.Instance.GetString("StrDlg_AudioFilter")
         };
 
         Window? owner = ResolveOwner();
@@ -30,7 +30,7 @@ public sealed class FileDialogService
     }
 
     public string? PickFolder()
-        => PickFolder("选择音乐文件夹");
+        => PickFolder(LocalizationService.Instance.GetString("StrDlg_PickMusicFolder"));
 
     public string? PickFolder(string title, string? initialDirectory = null)
     {
@@ -54,9 +54,9 @@ public sealed class FileDialogService
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "选择歌词文件",
+            Title = LocalizationService.Instance.GetString("StrDlg_PickLrcTitle"),
             Multiselect = false,
-            Filter = "歌词文件 (*.lrc;*.txt)|*.lrc;*.txt|所有文件 (*.*)|*.*"
+            Filter = LocalizationService.Instance.GetString("StrDlg_LrcFilter")
         };
 
         Window? owner = ResolveOwner();

@@ -68,6 +68,7 @@ public partial class VinylDiscControl : UserControl
     private Window? _hostWindow;
     private bool _isHostMinimized;
     private long _lastTimestamp;
+    private long _lastDrawnTimestamp;
     private double _accumulatedDt;
     private double _currentVelocityDegPerSec;
     private double _currentAngle;
@@ -228,8 +229,9 @@ public partial class VinylDiscControl : UserControl
         _hostWindow = owner;
         if (_hostWindow != null)
         {
-            _isHostMinimized = _hostWindow.WindowState == WindowState.Minimized;
+            _isHostMinimized = _hostWindow.WindowState == WindowState.Minimized || !_hostWindow.IsVisible;
             _hostWindow.StateChanged += OnHostWindowStateChanged;
+            _hostWindow.IsVisibleChanged += OnHostWindowIsVisibleChanged;
         }
     }
 
@@ -238,17 +240,24 @@ public partial class VinylDiscControl : UserControl
         if (_hostWindow != null)
         {
             _hostWindow.StateChanged -= OnHostWindowStateChanged;
+            _hostWindow.IsVisibleChanged -= OnHostWindowIsVisibleChanged;
             _hostWindow = null;
         }
         _isHostMinimized = false;
     }
 
+    private void OnHostWindowIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        => SyncHostVisibilityState();
+
     private void OnHostWindowStateChanged(object? sender, EventArgs e)
+        => SyncHostVisibilityState();
+
+    private void SyncHostVisibilityState()
     {
         if (_hostWindow == null)
             return;
 
-        _isHostMinimized = _hostWindow.WindowState == WindowState.Minimized;
+        _isHostMinimized = _hostWindow.WindowState == WindowState.Minimized || !_hostWindow.IsVisible;
         if (_isHostMinimized)
         {
             StopRenderLoop();
@@ -625,6 +634,7 @@ public partial class VinylDiscControl : UserControl
             return;
 
         _lastTimestamp = Stopwatch.GetTimestamp();
+        _lastDrawnTimestamp = _lastTimestamp;
         _accumulatedDt = 0.0;
         CompositionTarget.Rendering += OnCompositionRendering;
         _isRenderingHooked = true;
@@ -662,11 +672,18 @@ public partial class VinylDiscControl : UserControl
             rawDt = 0.05;
 
         _accumulatedDt += rawDt;
-        if (_accumulatedDt < WatchiM.Services.ShaderAccelerationService.Instance.MinFrameIntervalSeconds)
+        double targetInterval = WatchiM.Services.ShaderAccelerationService.Instance.GetActiveModelFrameIntervalSeconds(isPausedMotion: !IsSpinning);
+        if (_accumulatedDt < targetInterval)
             return;
 
-        double deltaTime = _accumulatedDt;
-        _accumulatedDt = 0.0;
+        double carried = targetInterval > 0.0
+            ? Math.Min(targetInterval * 0.45, _accumulatedDt - targetInterval)
+            : 0.0;
+        double deltaTime = _accumulatedDt - carried;
+        _accumulatedDt = carried;
+        double frameWallDelta = (now - _lastDrawnTimestamp) / (double)Stopwatch.Frequency;
+        _lastDrawnTimestamp = now;
+        WatchiM.Services.ShaderAccelerationService.Instance.RecordRenderedFrame(frameWallDelta);
 
         double secPerRev = Math.Clamp(SecondsPerRevolution, 4.0, 16.0);
         double targetVelocity = IsSpinning ? 360.0 / secPerRev : 0.0;

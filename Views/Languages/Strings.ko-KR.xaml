@@ -1,0 +1,465 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Common -->
+    <sys:String x:Key="StrCommon_Close">닫기</sys:String>
+    <sys:String x:Key="StrCommon_CloseEsc">닫기 (Esc)</sys:String>
+    <sys:String x:Key="StrCommon_Collapse">접기</sys:String>
+    <sys:String x:Key="StrCommon_CollapseSettingsEsc">설정 닫기 (Esc)</sys:String>
+    <sys:String x:Key="StrCommon_Cancel">취소</sys:String>
+    <sys:String x:Key="StrCommon_Save">저장</sys:String>
+    <sys:String x:Key="StrCommon_Create">만들기</sys:String>
+    <sys:String x:Key="StrCommon_Reset">초기화</sys:String>
+    <sys:String x:Key="StrCommon_Refresh">새로고침</sys:String>
+    <sys:String x:Key="StrCommon_RestoreDefault">기본값 복원</sys:String>
+    <sys:String x:Key="StrCommon_Minimize">최소화</sys:String>
+    <sys:String x:Key="StrCommon_MaximizeRestore">최대화 / 복원</sys:String>
+    <sys:String x:Key="StrCommon_Exit">종료</sys:String>
+    <sys:String x:Key="StrCommon_ExitApp">Watchi M 종료</sys:String>
+    <sys:String x:Key="StrCommon_Back">뒤로</sys:String>
+    <sys:String x:Key="StrCommon_UnknownError">알 수 없는 오류</sys:String>
+    <sys:String x:Key="StrCommon_Unknown">알 수 없음</sys:String>
+    <sys:String x:Key="StrCommon_UnknownArtist">알 수 없는 아티스트</sys:String>
+    <sys:String x:Key="StrCommon_UnknownAlbum">알 수 없는 앨범</sys:String>
+    <sys:String x:Key="StrCommon_SystemDefault">시스템 기본값</sys:String>
+    <sys:String x:Key="StrCommon_UntitledPlaylist">제목 없는 재생목록</sys:String>
+    <sys:String x:Key="StrCommon_UntitledPreset">제목 없는 프리셋</sys:String>
+    <sys:String x:Key="StrCommon_NoCustomPlaylist">(재생목록 없음)</sys:String>
+    <sys:String x:Key="StrCommon_NewPlaylistEllipsis">+ 새 재생목록...</sys:String>
+    <sys:String x:Key="StrCommon_PlaylistCountItem">{0} ({1}곡)</sys:String>
+    <sys:String x:Key="StrCommon_SongCountShort">{0}곡</sys:String>
+    <sys:String x:Key="StrCommon_ArtistSongCount">{0} · {1}곡</sys:String>
+    <sys:String x:Key="StrCommon_TotalSongs">총 {0}곡</sys:String>
+    <sys:String x:Key="StrCommon_TotalAlbums">총 {0}개 앨범</sys:String>
+    <sys:String x:Key="StrCommon_SelectedCount">{0}곡 선택됨</sys:String>
+
+    <!-- Language & Theme -->
+    <sys:String x:Key="StrLang_Title">표시 언어</sys:String>
+    <sys:String x:Key="StrLang_Desc">재시작 없이 화면 언어를 즉시 전환합니다</sys:String>
+    <sys:String x:Key="StrTheme_Light">윤리</sys:String>
+    <sys:String x:Key="StrTheme_Dark">모리</sys:String>
+    <sys:String x:Key="StrTheme_ToggleMenu">윤리 / 모리 테마 전환</sys:String>
+    <sys:String x:Key="StrTheme_ToggleTip">라이트(윤리) / 다크(모리) 테마 전환</sys:String>
+    <sys:String x:Key="StrTheme_LabelFmt">테마: {0}</sys:String>
+
+    <!-- Crash & Warnings -->
+    <sys:String x:Key="StrApp_CrashTitle">Watchi M 오류</sys:String>
+    <sys:String x:Key="StrApp_CrashBody">예기치 않은 오류가 발생했지만 강제 종료를 방지하기 위해 안전하게 처리했습니다.&#10;오류: {0}&#10;&#10;상세 로그는 %LocalAppData%\WatchiM\crash.log에 저장되었습니다.</sys:String>
+    <sys:String x:Key="StrApp_AudioAlertTitle">Watchi M 오디오 알림</sys:String>
+    <sys:String x:Key="StrApp_Tooltip">Watchi M - 데스크톱 플로팅 음악 플레이어</sys:String>
+    <sys:String x:Key="StrSettings_MissingBackupRestored">설정 파일이 없어 백업에서 복원했습니다.</sys:String>
+    <sys:String x:Key="StrSettings_CorruptBackupRestored">설정 파일이 손상되어(백업 보존) 마지막 정상 백업에서 복원했습니다.</sys:String>
+    <sys:String x:Key="StrSettings_CorruptReset">설정 파일이 손상되어(기존 파일 보존) 기본 설정으로 초기화했습니다.</sys:String>
+    <sys:String x:Key="StrLibSvc_MissingBackupRestored">라이브러리 인덱스가 없어 백업에서 복원했습니다.</sys:String>
+    <sys:String x:Key="StrLibSvc_CorruptBackupRestored">라이브러리 인덱스가 손상되어(기존 파일 보존) 백업에서 복원했습니다.</sys:String>
+    <sys:String x:Key="StrLibSvc_CorruptReset">라이브러리 인덱스가 손상되어(기존 파일 보존) 빈 라이브러리로 초기화했습니다.</sys:String>
+    <sys:String x:Key="StrModel_NotFound">모델 파일 {0}을(를) 찾을 수 없습니다. Assets\{0}이(가) 프로그램 폴더에 있는지 확인하세요.</sys:String>
+
+    <!-- File Dialogs -->
+    <sys:String x:Key="StrDlg_PickAudioTitle">오디오 파일 선택</sys:String>
+    <sys:String x:Key="StrDlg_AudioFilter">오디오 파일 (*.mp3;*.flac;*.wav;*.ogg;*.opus;*.m4a;*.aac;*.wma;*.aiff;*.aif)|*.mp3;*.flac;*.wav;*.ogg;*.opus;*.m4a;*.aac;*.wma;*.aiff;*.aif|모든 파일 (*.*)|*.*</sys:String>
+    <sys:String x:Key="StrDlg_PickMusicFolder">음악 폴더 선택</sys:String>
+    <sys:String x:Key="StrDlg_PickLrcTitle">가사 파일 선택</sys:String>
+    <sys:String x:Key="StrDlg_LrcFilter">가사 파일 (*.lrc;*.txt)|*.lrc;*.txt|모든 파일 (*.*)|*.*</sys:String>
+
+    <!-- Tray Menu -->
+    <sys:String x:Key="StrTray_ToggleWindow">창 표시 / 숨기기</sys:String>
+    <sys:String x:Key="StrTray_OpenFiles">파일 열기...</sys:String>
+    <sys:String x:Key="StrTray_OpenFolder">폴더 열기...</sys:String>
+    <sys:String x:Key="StrTray_OpenPanel">대기열 및 오디오 패널</sys:String>
+    <sys:String x:Key="StrTray_Topmost">항상 위</sys:String>
+    <sys:String x:Key="StrTray_Minimize">트레이로 최소화</sys:String>
+    <sys:String x:Key="StrTray_Exit">Watchi M 종료</sys:String>
+
+    <!-- Main Player Window -->
+    <sys:String x:Key="StrPlayer_MenuOpenLibrary">라이브러리 열기</sys:String>
+    <sys:String x:Key="StrPlayer_MenuSettings">음향 및 설정</sys:String>
+    <sys:String x:Key="StrPlayer_MenuOpenFiles">오디오 파일 열기...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuOpenFolder">음악 폴더 열기...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuLoadLrc">.lrc 가사 불러오기...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuTopmost">항상 위</sys:String>
+    <sys:String x:Key="StrPlayer_MenuModelDaFeiYu">3D 모델: DaFeiYu</sys:String>
+    <sys:String x:Key="StrPlayer_MenuModelMiku">3D 모델: Miku</sys:String>
+    <sys:String x:Key="StrPlayer_MenuHideVinyl">LP 숨기기</sys:String>
+    <sys:String x:Key="StrPlayer_MenuHideLyrics">가사 숨기기</sys:String>
+    <sys:String x:Key="StrPlayer_MenuMinimizeToTray">트레이로 최소화</sys:String>
+    <sys:String x:Key="StrPlayer_TipToggleScale">확대 1.35× / 복원</sys:String>
+    <sys:String x:Key="StrPlayer_TipVinyl">클릭하여 라이브러리 · 드래그로 이동 · 휠로 크기 조절</sys:String>
+    <sys:String x:Key="StrPlayer_TipModel">클릭하여 라이브러리 · 드래그로 이동 · 휠로 크기 조절</sys:String>
+    <sys:String x:Key="StrPlayer_TipPrev">이전 곡</sys:String>
+    <sys:String x:Key="StrPlayer_TipPlayPause">재생 / 일시정지</sys:String>
+    <sys:String x:Key="StrPlayer_TipNext">다음 곡</sys:String>
+    <sys:String x:Key="StrPlayer_TipEqSettings">음향 및 출력 설정</sys:String>
+    <sys:String x:Key="StrPlayer_TipVolume">볼륨</sys:String>
+    <sys:String x:Key="StrPlayer_TipMute">음소거</sys:String>
+    <sys:String x:Key="StrPlayer_DefaultLyric">음악 파일이나 폴더를 끌어다 놓아 재생하세요</sys:String>
+    <sys:String x:Key="StrPlayer_NoLyric">가사 없음 (.lrc 파일을 끌어다 놓을 수 있음)</sys:String>
+
+    <!-- Playback Modes -->
+    <sys:String x:Key="StrMode_ListLoop">전체 반복</sys:String>
+    <sys:String x:Key="StrMode_SingleLoop">한 곡 반복</sys:String>
+    <sys:String x:Key="StrMode_Sequential">순차 재생</sys:String>
+    <sys:String x:Key="StrMode_Shuffle">셔플 재생</sys:String>
+
+    <!-- Audio Engine & Status -->
+    <sys:String x:Key="StrAudio_StandbyExclusive">대기 · WASAPI 단독</sys:String>
+    <sys:String x:Key="StrAudio_StandbyShared">대기 · WASAPI 공유</sys:String>
+    <sys:String x:Key="StrAudio_SwitchingExclusive">전환 중 · WASAPI 단독...</sys:String>
+    <sys:String x:Key="StrAudio_SwitchingShared">전환 중 · WASAPI 공유...</sys:String>
+    <sys:String x:Key="StrAudio_ModeExclusive">WASAPI 단독</sys:String>
+    <sys:String x:Key="StrAudio_ModeShared">WASAPI 공유</sys:String>
+    <sys:String x:Key="StrAudio_UnknownBits">비트 깊이 알 수 없음</sys:String>
+    <sys:String x:Key="StrAudio_OpenFailed">오디오를 열거나 재생할 수 없습니다: {0}</sys:String>
+    <sys:String x:Key="StrAudio_ReleaseTimeoutFallback">오디오 드라이버 해제 시간이 초과되어 WASAPI 공유 모드로 전환했습니다.</sys:String>
+    <sys:String x:Key="StrAudio_NoDevice">사용 가능한 오디오 출력 장치가 없습니다.</sys:String>
+    <sys:String x:Key="StrAudio_SwitchFailed">오디오 출력 전환 실패: {0}</sys:String>
+    <sys:String x:Key="StrAudio_ExclusiveFallback">WASAPI 단독 모드 초기화에 실패하여(사용 중 또는 미지원 형식) 공유 모드로 전환했습니다.</sys:String>
+    <sys:String x:Key="StrAudio_DeviceDisconnected">오디오 장치가 해제되어 시스템 기본 장치로 전환했습니다.</sys:String>
+    <sys:String x:Key="StrAudio_PlaybackInterrupted">재생이 중단되었습니다: {0}</sys:String>
+    <sys:String x:Key="StrAudio_DeviceUnplugged">현재 오디오 장치가 분리되어 기본 출력 장치로 전환했습니다.</sys:String>
+    <sys:String x:Key="StrAudio_DefaultSwitched">시스템 기본 출력 장치가 변경되어 자동으로 전환했습니다.</sys:String>
+    <sys:String x:Key="StrAudio_DeviceWithDefault">{0} (시스템 기본값)</sys:String>
+
+    <!-- MainViewModel Notifications -->
+    <sys:String x:Key="StrMsg_RestorePlaylistFailed">이전 재생목록 복원 실패: {0}</sys:String>
+    <sys:String x:Key="StrMsg_OpImportAudio">오디오 가져오기</sys:String>
+    <sys:String x:Key="StrMsg_OpLoadLrc">가사 불러오기</sys:String>
+    <sys:String x:Key="StrMsg_OpFailed">{0} 실패: {1}</sys:String>
+    <sys:String x:Key="StrMsg_FileMissing">파일을 찾을 수 없습니다: {0}</sys:String>
+    <sys:String x:Key="StrMsg_PlayFailed">재생 실패: {0}</sys:String>
+    <sys:String x:Key="StrMsg_SwitchTrackFailed">곡 전환 실패: {0}</sys:String>
+    <sys:String x:Key="StrMsg_FileMissingOrUnsupported">파일이 없거나 지원되지 않는 형식입니다: {0}</sys:String>
+    <sys:String x:Key="StrMsg_NowPlaying">재생 중: {0}</sys:String>
+    <sys:String x:Key="StrMsg_NextWillPlay">다음 곡: {0}</sys:String>
+    <sys:String x:Key="StrMsg_SeekFailed">탐색 실패: {0}</sys:String>
+    <sys:String x:Key="StrMsg_ControlFailed">재생 제어 실패: {0}</sys:String>
+    <sys:String x:Key="StrMsg_TrackStateFailed">곡 상태 업데이트 실패: {0}</sys:String>
+    <sys:String x:Key="StrMsg_QueueInsertFailed">대기열 추가 실패: {0}</sys:String>
+
+    <!-- Equalizer Built-in Presets -->
+    <sys:String x:Key="StrEq_Original">원음</sys:String>
+    <sys:String x:Key="StrEq_Bass">중저음</sys:String>
+    <sys:String x:Key="StrEq_Vocal">보컬</sys:String>
+    <sys:String x:Key="StrEq_Clear">선명</sys:String>
+    <sys:String x:Key="StrEq_Cinema">시네마</sys:String>
+    <sys:String x:Key="StrEq_CustomFmt">사용자{0}</sys:String>
+    <sys:String x:Key="StrEq_CustomSuffix">{0} (사용자)</sys:String>
+    <sys:String x:Key="StrEq_Title">10밴드 이퀄라이저</sys:String>
+    <sys:String x:Key="StrEq_CurrentFmt">현재: {0}</sys:String>
+    <sys:String x:Key="StrEq_SavePreset">+ 프리셋 저장</sys:String>
+    <sys:String x:Key="StrEq_DeletePreset">프리셋 삭제</sys:String>
+
+    <!-- Library Sort & Navigation -->
+    <sys:String x:Key="StrSort_AddedDate">추가된 날짜</sys:String>
+    <sys:String x:Key="StrSort_Duration">재생 시간</sys:String>
+    <sys:String x:Key="StrSort_FileSize">파일 크기</sys:String>
+    <sys:String x:Key="StrLib_Title">라이브러리</sys:String>
+    <sys:String x:Key="StrLib_MyPlaylists">내 재생목록</sys:String>
+    <sys:String x:Key="StrLib_TabAll">전체</sys:String>
+    <sys:String x:Key="StrLib_TabPlaylists">재생목록</sys:String>
+    <sys:String x:Key="StrLib_TabArtists">아티스트</sys:String>
+    <sys:String x:Key="StrLib_TabAlbums">앨범</sys:String>
+    <sys:String x:Key="StrLib_BackTip">플레이어 화면으로 돌아가기</sys:String>
+    <sys:String x:Key="StrLib_SearchPlaceholder">곡 / 아티스트 / 앨범 검색</sys:String>
+    <sys:String x:Key="StrLib_Settings">설정</sys:String>
+    <sys:String x:Key="StrLib_SettingsTip">음향 및 설정</sys:String>
+    <sys:String x:Key="StrLib_AddFolder">+ 폴더 추가</sys:String>
+    <sys:String x:Key="StrLib_RefreshTip">음악 폴더 다시 스캔</sys:String>
+    <sys:String x:Key="StrLib_PinTip">창 항상 위 고정</sys:String>
+    <sys:String x:Key="StrLib_AllAlbums">← 모든 앨범</sys:String>
+    <sys:String x:Key="StrLib_PlayAlbum">앨범 재생</sys:String>
+    <sys:String x:Key="StrLib_SortTip">정렬 기준</sys:String>
+    <sys:String x:Key="StrLib_SortOrderTip">오름차순 / 내림차순 전환</sys:String>
+    <sys:String x:Key="StrLib_ColSong">곡명</sys:String>
+    <sys:String x:Key="StrLib_ColArtistAlbum">아티스트 / 앨범</sys:String>
+    <sys:String x:Key="StrLib_ColSongArtist">곡명 / 아티스트</sys:String>
+    <sys:String x:Key="StrLib_ColDuration">시간</sys:String>
+    <sys:String x:Key="StrLib_EmptyTitle">아직 곡이 없습니다</sys:String>
+    <sys:String x:Key="StrLib_EmptyDesc">음악 폴더를 선택하면 제목, 아티스트, 앨범 커버를 자동으로 정리합니다</sys:String>
+    <sys:String x:Key="StrLib_ChooseMusicFolder">음악 폴더 선택</sys:String>
+    <sys:String x:Key="StrLib_LocateCurrentTip">재생 중인 곡으로 이동</sys:String>
+
+    <!-- Library Menus & Multi-Select -->
+    <sys:String x:Key="StrMenu_PlayNow">바로 재생</sys:String>
+    <sys:String x:Key="StrMenu_PlayNext">다음에 재생</sys:String>
+    <sys:String x:Key="StrMenu_AddToPlaylist">재생목록에 추가</sys:String>
+    <sys:String x:Key="StrMenu_MultiSelect">다중 선택</sys:String>
+    <sys:String x:Key="StrMenu_ExitMultiSelect">다중 선택 종료</sys:String>
+    <sys:String x:Key="StrMenu_DeleteSong">곡 삭제</sys:String>
+    <sys:String x:Key="StrMenu_RemoveFromPlaylist">재생목록에서 삭제</sys:String>
+    <sys:String x:Key="StrMenu_RemoveFromList">목록에서 삭제</sys:String>
+    <sys:String x:Key="StrMenu_DeletePlaylist">재생목록 삭제</sys:String>
+    <sys:String x:Key="StrMenu_DeleteBatchFmt">{0} ({1}곡)</sys:String>
+    <sys:String x:Key="StrLib_RemoveFromPlaylistTip">선택한 곡을 이 재생목록에서 제거합니다</sys:String>
+    <sys:String x:Key="StrLib_DeleteFromLibTip">선택한 곡을 라이브러리에서 삭제(로컬 파일은 유지됨)</sys:String>
+    <sys:String x:Key="StrLib_SelectAll">전체 선택</sys:String>
+    <sys:String x:Key="StrLib_DeselectAll">선택 해제</sys:String>
+    <sys:String x:Key="StrLib_AddToPlaylistDrop">재생목록 추가 ▾</sys:String>
+    <sys:String x:Key="StrLib_CancelMultiSelect">선택 취소</sys:String>
+    <sys:String x:Key="StrLib_CancelMultiSelectTip">다중 선택 종료 및 선택 초기화</sys:String>
+
+    <!-- Playlists & Song Picker -->
+    <sys:String x:Key="StrPl_AddAllToQueue">대기열에 추가</sys:String>
+    <sys:String x:Key="StrPl_AddAllToQueueTip">이 재생목록의 모든 곡을 대기열에 추가</sys:String>
+    <sys:String x:Key="StrPl_AddSongs">+ 곡 추가</sys:String>
+    <sys:String x:Key="StrPl_AddSongsTip">라이브러리에서 빠르게 곡 선택</sys:String>
+    <sys:String x:Key="StrPl_NewPlaylist">+ 새 재생목록</sys:String>
+    <sys:String x:Key="StrPl_PickerTitleFmt">「{0}」에 곡 추가</sys:String>
+    <sys:String x:Key="StrPl_PickerTitleDefault">재생목록에 곡 추가</sys:String>
+    <sys:String x:Key="StrPl_PickerConfirmFmt">추가 ({0})</sys:String>
+    <sys:String x:Key="StrPl_PickerConfirm">추가하기</sys:String>
+    <sys:String x:Key="StrPl_HideAdded">추가됨 숨기기</sys:String>
+    <sys:String x:Key="StrPl_AlreadyAdded">추가됨</sys:String>
+    <sys:String x:Key="StrPl_NoMatch">일치하는 곡이 없습니다</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsTitle">이 재생목록이 비어 있습니다</sys:String>
+    <sys:String x:Key="StrPl_EmptyListTitle">재생목록이 아직 없습니다</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsDesc">라이브러리에서 곡을 선택해 추가하세요</sys:String>
+    <sys:String x:Key="StrPl_EmptyListDesc">먼저 재생목록을 만들고 좋아하는 곡을 담아보세요</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsAction">+ 라이브러리에서 추가</sys:String>
+    <sys:String x:Key="StrLib_InitFailed">라이브러리 초기화 실패: {0}</sys:String>
+    <sys:String x:Key="StrLib_Scanning">음악 폴더 스캔 중...</sys:String>
+    <sys:String x:Key="StrLib_ScanningCount">커버 및 정보 읽는 중... {0}곡</sys:String>
+    <sys:String x:Key="StrLib_RemovedFromPl">「{0}」에서 {1}곡 삭제됨</sys:String>
+    <sys:String x:Key="StrLib_RemovedFromLib">라이브러리에서 {0}곡 삭제됨</sys:String>
+    <sys:String x:Key="StrLib_AddedToPl">「{0}」에 {1}곡 추가됨</sys:String>
+    <sys:String x:Key="StrLib_AllAlreadyInPl">선택한 곡이 모두 「{0}」에 이미 있습니다</sys:String>
+    <sys:String x:Key="StrLib_PlEmptyMsg">재생목록 「{0}」에 곡이 없습니다</sys:String>
+    <sys:String x:Key="StrLib_PlNoPlayableMsg">「{0}」에 재생 가능한 곡이 없습니다</sys:String>
+    <sys:String x:Key="StrLib_PlPlayingMsg">재생목록 「{0}」 재생 중 ({1}곡)</sys:String>
+    <sys:String x:Key="StrLib_PlQueuedMsg">「{0}」의 {1}곡을 대기열에 추가했습니다</sys:String>
+    <sys:String x:Key="StrLib_PlAllQueuedMsg">「{0}」의 모든 곡이 이미 대기열에 있습니다</sys:String>
+    <sys:String x:Key="StrLib_EmptyPromptImport">라이브러리가 비어 있습니다. 「+ 폴더 추가」로 음악을 먼저 가져오세요</sys:String>
+
+    <!-- Panel Window -->
+    <sys:String x:Key="StrPanel_WindowTitle">Watchi M 음향 및 대기열</sys:String>
+    <sys:String x:Key="StrPanel_TabQueue">재생 대기열</sys:String>
+    <sys:String x:Key="StrPanel_TabAudio">음향·출력</sys:String>
+    <sys:String x:Key="StrPanel_TabPlayer">플레이어</sys:String>
+    <sys:String x:Key="StrPanel_TabSoftware">일반 설정</sys:String>
+    <sys:String x:Key="StrPanel_PinTip">플레이어 창만 항상 위에 고정</sys:String>
+    <sys:String x:Key="StrPanel_ClearQueue">대기열 비우기</sys:String>
+    <sys:String x:Key="StrPanel_OpenFolder">파일 위치 열기</sys:String>
+    <sys:String x:Key="StrPanel_RemoveFromQueue">대기열에서 제거</sys:String>
+    <sys:String x:Key="StrPanel_QueueEmptyTitle">대기열이 비어 있습니다</sys:String>
+    <sys:String x:Key="StrPanel_QueueEmptyDesc">음악 파일이나 폴더를 끌어다 놓아 바로 재생하세요</sys:String>
+
+    <!-- Settings Tabs (Library) -->
+    <sys:String x:Key="StrSet_TabLibrary">라이브러리 설정</sys:String>
+    <sys:String x:Key="StrSet_TabPlayer">플레이어 설정</sys:String>
+    <sys:String x:Key="StrSet_TabSoftware">일반 설정</sys:String>
+
+    <!-- Audio Output & Library Settings -->
+    <sys:String x:Key="StrSet_AudioOutput">오디오 출력</sys:String>
+    <sys:String x:Key="StrSet_OutputDevice">출력 장치</sys:String>
+    <sys:String x:Key="StrSet_OutputMode">출력 모드</sys:String>
+    <sys:String x:Key="StrSet_WasapiShared">WASAPI 공유</sys:String>
+    <sys:String x:Key="StrSet_WasapiExclusive">WASAPI 단독</sys:String>
+    <sys:String x:Key="StrSet_Crossfade">크로스페이드</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeTip">끄면 갭리스 재생, 켜면 등전력 크로스페이드(30초 미만 곡 제외)</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeOff">끔 (갭리스)</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeSec">{0:0.#} 초</sys:String>
+    <sys:String x:Key="StrSet_Limiter">소프트 리미터</sys:String>
+    <sys:String x:Key="StrSet_LimiterDesc">클리핑 및 왜곡 방지</sys:String>
+    <sys:String x:Key="StrSet_LimiterDescLong">높은 볼륨이나 EQ 증폭으로 생기는 피크를 부드럽게 억제합니다</sys:String>
+    <sys:String x:Key="StrSet_LimiterTip">예측형 DC 차단 리미터가 피크 과부하와 음 깨짐을 방지합니다</sys:String>
+    <sys:String x:Key="StrSet_AutoScaleFmt">자동 배율: {0:0.00}x</sys:String>
+    <sys:String x:Key="StrSet_LibFontSize">라이브러리 글자 크기</sys:String>
+    <sys:String x:Key="StrSet_LibLayout">목록 배열</sys:String>
+    <sys:String x:Key="StrSet_LayoutSingle">1열 목록</sys:String>
+    <sys:String x:Key="StrSet_LayoutTwo">2열 카드</sys:String>
+    <sys:String x:Key="StrSet_Opacity">투명도</sys:String>
+    <sys:String x:Key="StrSet_OpacityTip">라이브러리 및 빠른 설정 패널의 유리 투명도를 조절합니다</sys:String>
+    <sys:String x:Key="StrSet_OpacitySliderTip">배경 불투명도 (35% 가장 투명, 100% 불투명, 기본 70%)</sys:String>
+    <sys:String x:Key="StrSet_OpacityResetTip">기본값 70%로 복원</sys:String>
+
+    <!-- Player & Lyric Settings -->
+    <sys:String x:Key="StrSet_LyricDisplay">가사 표시</sys:String>
+    <sys:String x:Key="StrSet_ResetTypographyTip">글자 크기, 줄 간격, 외곽선, 3D 각도, 대비 향상을 기본값으로 복원</sys:String>
+    <sys:String x:Key="StrSet_DisplayMode">표시 모드</sys:String>
+    <sys:String x:Key="StrSet_ModeClassic">클래식</sys:String>
+    <sys:String x:Key="StrSet_ModeUltraTilt">강한 기울기</sys:String>
+    <sys:String x:Key="StrSet_Mode3D">3D</sys:String>
+    <sys:String x:Key="StrSet_ModeHidden">숨김</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngle">3D 가사 각도</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleTip">3D 원근 가사의 기울기 각도 조절</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleSliderTip">오른쪽은 원근감 강화, 왼쪽은 반전 (기본 38°)</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleResetTip">기본 38° 각도로 복원</sys:String>
+    <sys:String x:Key="StrSet_ContrastBoost">대비 향상</sys:String>
+    <sys:String x:Key="StrSet_ContrastBoostTip">비슷한 색의 배경에서도 흐린 가사의 가독성을 높입니다</sys:String>
+    <sys:String x:Key="StrSet_PlayerFontSize">플레이어 글자 크기</sys:String>
+    <sys:String x:Key="StrSet_LyricSpacing">가사 줄 간격</sys:String>
+    <sys:String x:Key="StrSet_LyricOutline">가사 외곽선</sys:String>
+    <sys:String x:Key="StrSet_LyricOutlineTip">가사 주변의 부드러운 그림자 강도 조절 (0% 끔, 100% 최대)</sys:String>
+    <sys:String x:Key="StrSet_LyricOutlineSliderTip">클래식 / 강한 기울기 / 3D 가사 글로우 강도 (기본 12%, 0% 끔)</sys:String>
+    <sys:String x:Key="StrPreview_Line1">어쩌면 그렇게</sys:String>
+    <sys:String x:Key="StrPreview_Line2">바람 속으로 천천히 흩어져</sys:String>
+    <sys:String x:Key="StrPreview_Line3">부드러운 멜로디만 남긴 채</sys:String>
+
+    <!-- Vinyl & 3D Model Settings -->
+    <sys:String x:Key="StrSet_VinylDisplay">LP 표시</sys:String>
+    <sys:String x:Key="StrSet_VinylClassicTip">기본 평면 LP</sys:String>
+    <sys:String x:Key="StrSet_Vinyl3DTip">고정 각도 3D 기울기 LP</sys:String>
+    <sys:String x:Key="StrSet_VinylPulse">리듬</sys:String>
+    <sys:String x:Key="StrSet_VinylPulseTip">호흡에 맞춰 확대/축소되는 3D LP</sys:String>
+    <sys:String x:Key="StrSet_VinylModel">모델</sys:String>
+    <sys:String x:Key="StrSet_VinylModelTip">LP 대신 3D 캐릭터 모델 표시 (DaFeiYu / Miku)</sys:String>
+    <sys:String x:Key="StrSet_VinylHiddenTip">LP를 숨기고 가사와 조작부만 표시</sys:String>
+    <sys:String x:Key="StrSet_3DModel">3D 모델</sys:String>
+    <sys:String x:Key="StrSet_ModelDaFeiYu">DaFeiYu</sys:String>
+    <sys:String x:Key="StrSet_ModelDaFeiYuTip">DaFeiYu 3D 모델로 전환</sys:String>
+    <sys:String x:Key="StrSet_ModelMikuTip">Miku 3D 애니메이션 모델로 전환</sys:String>
+    <sys:String x:Key="StrSet_VinylSpeed">회전 속도</sys:String>
+    <sys:String x:Key="StrSet_SecFmt">{0:0.#}초</sys:String>
+    <sys:String x:Key="StrSet_DiscSize">크기 배율</sys:String>
+    <sys:String x:Key="StrSet_Spindle">중심축 홀</sys:String>
+    <sys:String x:Key="StrSet_SpindleCap">반투명 캡</sys:String>
+    <sys:String x:Key="StrSet_SpindleHole">미니멀 홀</sys:String>
+    <sys:String x:Key="StrSet_SpindleHidden">숨김</sys:String>
+    <sys:String x:Key="StrSet_SmartAvoid">스마트 회피</sys:String>
+    <sys:String x:Key="StrSet_SmartAvoidFull">중앙 커버 그림 자동 회피</sys:String>
+
+    <!-- Software Settings & Shader -->
+    <sys:String x:Key="StrPerf_Label">성능 모드</sys:String>
+    <sys:String x:Key="StrPerf_First">성능 우선</sys:String>
+    <sys:String x:Key="StrPerf_Auto">자동</sys:String>
+    <sys:String x:Key="StrPerf_PowerSaver">절전</sys:String>
+    <sys:String x:Key="StrPerf_Tip">성능 우선: 화면 표시·재생·조작 시 모니터 주사율에 맞춰 렌더링(상한 초과 없음) / 자동: 부하에 따라 유연하게 조절 / 절전: 프레임 제한 및 효과·백그라운드 부하 절감</sys:String>
+    <sys:String x:Key="StrSet_ShaderAccel">GPU 셰이더 가속</sys:String>
+    <sys:String x:Key="StrSet_ShaderTip">지원 GPU에서 하드웨어 셰이더 사용, 약한 장치/소프트웨어 렌더링은 간소화 효과 적용, 끄면 CPU 전용</sys:String>
+    <sys:String x:Key="StrSet_ShaderDesc">여유가 있을 때 모니터 주사율까지 부드럽게 구동하고 숨김/정지 시 렌더링을 멈추며, 부하 증가 시 오디오와 조작을 우선 보호합니다.</sys:String>
+    <sys:String x:Key="StrShader_CpuBusy">CPU 전용 · 시스템 CPU {0:0}% · 절전 {1:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_Off">꺼짐 · CPU 렌더링 전용 (GPU 사용 0%)</sys:String>
+    <sys:String x:Key="StrShader_Standby">대기 절전 ({0:0}Hz · 렌더링 일시중지)</sys:String>
+    <sys:String x:Key="StrShader_HighLoad">부하 보호 · CPU {0:0}% / GPU {1:0}% · {2:0}/{3:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_Active">GPU 가속 · GPU {0} · {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PerfActive">성능 우선 · GPU {0} · {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PerfGuard">과부하 보호 · CPU {0:0}% · {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PowerActive">절전 모드 · GPU {0} · 제한 {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_WeakDevice">간소화 효과 (Tier {0}) · {1:0}/{2:0} FPS</sys:String>
+
+    <!-- Updates -->
+    <sys:String x:Key="StrUpd_Title">소프트웨어 업데이트</sys:String>
+    <sys:String x:Key="StrUpd_AutoCheck">업데이트 자동 확인</sys:String>
+    <sys:String x:Key="StrUpd_AutoDownload">업데이트 자동 다운로드</sys:String>
+    <sys:String x:Key="StrUpd_InstallLocation">설치 위치</sys:String>
+    <sys:String x:Key="StrUpd_OpenDir">폴더 열기</sys:String>
+    <sys:String x:Key="StrUpd_ChangeDir">위치 변경</sys:String>
+    <sys:String x:Key="StrUpd_ChangeDirTip">다른 폴더로 이동합니다 (%AppData%\Watchi M의 설정과 재생목록은 유지)</sys:String>
+    <sys:String x:Key="StrUpd_CheckNow">업데이트 확인</sys:String>
+    <sys:String x:Key="StrUpd_Download">다운로드</sys:String>
+    <sys:String x:Key="StrUpd_CancelDownload">취소</sys:String>
+    <sys:String x:Key="StrUpd_RestartNow">다시 시작하여 업데이트</sys:String>
+    <sys:String x:Key="StrUpd_ApplyOnExit">종료 시 업데이트</sys:String>
+    <sys:String x:Key="StrUpd_Later">나중에</sys:String>
+    <sys:String x:Key="StrUpd_OpenDownloadPage">다운로드 페이지</sys:String>
+    <sys:String x:Key="StrUpd_FooterNote">업데이트 출처는 GitHub Releases입니다. 재생 중 자동 재시작하지 않으며, 데이터는 %AppData%\Watchi M에 유지됩니다.</sys:String>
+    <sys:String x:Key="StrUpd_KindInstalled">설치형</sys:String>
+    <sys:String x:Key="StrUpd_KindPortable">Velopack 포터블</sys:String>
+    <sys:String x:Key="StrUpd_KindZip">구버전 ZIP</sys:String>
+    <sys:String x:Key="StrUpd_KindDev">개발 빌드</sys:String>
+    <sys:String x:Key="StrUpd_Deferred">버전 {0} 다운로드됨 (나중에 업데이트로 보류).</sys:String>
+    <sys:String x:Key="StrUpd_NotChecked">아직 업데이트를 확인하지 않았습니다.</sys:String>
+    <sys:String x:Key="StrUpd_Checking">업데이트 확인 중...</sys:String>
+    <sys:String x:Key="StrUpd_PendingExit">Watchi M 종료 시 업데이트 {0}을(를) 적용합니다.</sys:String>
+    <sys:String x:Key="StrUpd_PendingChoice">업데이트 {0} 다운로드 완료. 적용 시점을 선택하세요.</sys:String>
+    <sys:String x:Key="StrUpd_UpToDate">최신 버전입니다 ({0}).</sys:String>
+    <sys:String x:Key="StrUpd_DownloadedChoice">업데이트 {0} 준비 완료. 적용 시점을 선택하세요.</sys:String>
+    <sys:String x:Key="StrUpd_Available">새 버전 {0}을(를) 사용할 수 있습니다.</sys:String>
+    <sys:String x:Key="StrUpd_AvailableNotify">Watchi M {0} 버전이 출시되었습니다. 설정에서 다운로드할 수 있습니다.</sys:String>
+    <sys:String x:Key="StrUpd_CheckFailed">업데이트 확인 실패: {0}</sys:String>
+    <sys:String x:Key="StrUpd_LastAutoFailed">이전 자동 확인 실패 (24시간 후 재시도).</sys:String>
+    <sys:String x:Key="StrUpd_Downloading">업데이트 {0} 다운로드 중 ({1}%)...</sys:String>
+    <sys:String x:Key="StrUpd_DownloadDone">업데이트 {0} 다운로드 완료. 재생 중에는 자동 재시작하지 않습니다.</sys:String>
+    <sys:String x:Key="StrUpd_DownloadDoneNotify">Watchi M {0} 준비 완료. 설정에서 업데이트 시점을 선택하세요.</sys:String>
+    <sys:String x:Key="StrUpd_DownloadCancelled">{0} 다운로드가 취소되었습니다.</sys:String>
+    <sys:String x:Key="StrUpd_DownloadFailed">다운로드 실패: {0}</sys:String>
+    <sys:String x:Key="StrUpd_AutoDownloadFailed">{0} 자동 다운로드 실패. 설정에서 다시 시도하세요.</sys:String>
+    <sys:String x:Key="StrUpd_ExitApplySet">종료 시 업데이트 {0}을(를) 적용합니다 (트레이 메뉴 종료 이용).</sys:String>
+    <sys:String x:Key="StrUpd_LaterSet">업데이트 {0}을(를) 보류했습니다. 재시작해도 자동 적용되지 않습니다.</sys:String>
+    <sys:String x:Key="StrUpd_OpenBrowserFailed">브라우저를 열 수 없습니다: {0}</sys:String>
+    <sys:String x:Key="StrUpd_MigPickTitle">Watchi M 새 설치 위치 선택 (필요 시 WatchiM 하위 폴더 생성)</sys:String>
+    <sys:String x:Key="StrUpd_MigCannotTitle">설치 위치를 변경할 수 없음</sys:String>
+    <sys:String x:Key="StrUpd_MigConfirmTitle">설치 위치 변경</sys:String>
+    <sys:String x:Key="StrUpd_MigConfirmBody">Watchi M을 다음 위치로 이동할까요?&#10;&#10;대상 위치:&#10;{0}&#10;&#10;• 설정, 라이브러리, 재생목록(%AppData%\Watchi M)은 유지됩니다&#10;• 완료 후 자동으로 재시작하며 기존 폴더를 정리합니다</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedTitle">이동 실패</sys:String>
+    <sys:String x:Key="StrUpd_MigPickValid">유효한 대상 폴더를 선택하세요.</sys:String>
+    <sys:String x:Key="StrUpd_MigUnsupported">현재 환경에서는 설치 폴더 이동을 지원하지 않습니다.</sys:String>
+    <sys:String x:Key="StrUpd_MigInvalidPath">잘못된 경로입니다: {0}</sys:String>
+    <sys:String x:Key="StrUpd_MigSameDir">현재 설치 폴더와 동일한 위치입니다.</sys:String>
+    <sys:String x:Key="StrUpd_MigNested">현재 설치 폴더를 포함하거나 내부 폴더는 지정할 수 없습니다.</sys:String>
+    <sys:String x:Key="StrUpd_MigNonEmpty">대상 폴더가 비어 있지 않습니다. 빈 폴더 또는 상위 폴더를 선택하세요.</sys:String>
+    <sys:String x:Key="StrUpd_MigNotWritable">대상 폴더에 쓸 수 없습니다: {0}</sys:String>
+    <sys:String x:Key="StrUpd_MigOnlyVpk">Velopack 설치형 또는 포터블 빌드에서만 이동할 수 있습니다.</sys:String>
+    <sys:String x:Key="StrUpd_MigBusy">업데이트 확인 또는 다운로드 중입니다. 잠시 후 다시 시도하세요.</sys:String>
+    <sys:String x:Key="StrUpd_MigClosed">업데이트 서비스가 종료되었습니다.</sys:String>
+    <sys:String x:Key="StrUpd_MigCopying">{0}(으)로 복사 중...</sys:String>
+    <sys:String x:Key="StrUpd_MigMissingFiles">필수 파일이 누락되어 이동을 취소했습니다.</sys:String>
+    <sys:String x:Key="StrUpd_MigRestarting">복사 완료. 재시작하여 기존 폴더를 정리합니다...</sys:String>
+    <sys:String x:Key="StrUpd_MigDone">{0}(으)로 이동 완료</sys:String>
+    <sys:String x:Key="StrUpd_MigCancelled">이동을 취소했습니다.</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedFmt">이동 실패: {0}</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedDetail">설치 위치 이동 실패: {0}</sys:String>
+    <sys:String x:Key="StrUpd_DevSkip">개발 빌드는 자동 업데이트 확인을 건너뜁니다. GitHub에서 릴리스를 확인하세요.</sys:String>
+    <sys:String x:Key="StrUpd_ZipSkip">구버전 포터블 ZIP은 자동 업데이트를 지원하지 않습니다. GitHub에서 Setup.exe를 설치하세요.</sys:String>
+
+    <!-- Repository & Onboarding Card -->
+    <sys:String x:Key="StrSet_RepoUrl">저장소</sys:String>
+    <sys:String x:Key="StrSet_CopyUrl">주소 복사</sys:String>
+    <sys:String x:Key="StrSet_OpenRepo">열기</sys:String>
+    <sys:String x:Key="StrSet_GuideTitle">시작 가이드</sys:String>
+    <sys:String x:Key="StrSet_GuideDesc">라이브러리, 테마, EQ, LP 표시 등 주요 기능을 단계별로 안내합니다</sys:String>
+    <sys:String x:Key="StrSet_GuideReplay">가이드 다시 열기</sys:String>
+
+    <!-- Onboarding Guide Window & 14 Steps -->
+    <sys:String x:Key="StrGuide_WinTitle">Watchi M 시작 가이드</sys:String>
+    <sys:String x:Key="StrGuide_CloseTip">가이드 닫기 (일반 설정에서 언제든 다시 열 수 있음)</sys:String>
+    <sys:String x:Key="StrGuide_Skip">건너뛰기</sys:String>
+    <sys:String x:Key="StrGuide_Prev">이전</sys:String>
+    <sys:String x:Key="StrGuide_Next">다음</sys:String>
+    <sys:String x:Key="StrGuide_Done">완료</sys:String>
+
+    <sys:String x:Key="StrGuide_S1_Badge">플레이어</sys:String>
+    <sys:String x:Key="StrGuide_S1_Title">LP를 클릭하여 라이브러리 열기</sys:String>
+    <sys:String x:Key="StrGuide_S1_Desc">Watchi M에 오신 것을 환영합니다! 왼쪽 LP를 클릭하면 라이브러리가 열리고 로컬 곡을 관리할 수 있습니다.</sys:String>
+    <sys:String x:Key="StrGuide_S2_Badge">라이브러리</sys:String>
+    <sys:String x:Key="StrGuide_S2_Title">음악 가져오기</sys:String>
+    <sys:String x:Key="StrGuide_S2_Desc">상단의 파란색 「+ 폴더 추가」 버튼으로 음악 폴더를 한꺼번에 가져오거나 파일을 끌어다 놓으세요.</sys:String>
+    <sys:String x:Key="StrGuide_S3_Badge">라이브러리</sys:String>
+    <sys:String x:Key="StrGuide_S3_Title">테마 전환</sys:String>
+    <sys:String x:Key="StrGuide_S3_Desc">상단의 「윤리 / 모리」 버튼으로 라이트 / 다크 테마를 전환합니다. 트레이 메뉴와 버튼도 함께 바뀝니다.</sys:String>
+    <sys:String x:Key="StrGuide_S4_Badge">라이브러리 · 설정</sys:String>
+    <sys:String x:Key="StrGuide_S4_Title">목록 배열 조정</sys:String>
+    <sys:String x:Key="StrGuide_S4_Desc">라이브러리 설정에서 「1열 목록 / 2열 카드」, 글자 크기, 유리 투명도를 조절할 수 있습니다.</sys:String>
+    <sys:String x:Key="StrGuide_S5_Badge">라이브러리 · 일반 설정</sys:String>
+    <sys:String x:Key="StrGuide_S5_Title">언어 · GPU 가속 · 업데이트</sys:String>
+    <sys:String x:Key="StrGuide_S5_Desc">일반 설정에서 언어 전환, GPU 셰이더 가속, 업데이트 확인, GitHub 저장소 열기를 사용할 수 있습니다.</sys:String>
+    <sys:String x:Key="StrGuide_S6_Badge">플레이어</sys:String>
+    <sys:String x:Key="StrGuide_S6_Title">재생 제어 및 모드</sys:String>
+    <sys:String x:Key="StrGuide_S6_Desc">가사 아래에 마우스를 올리면 이전/재생·일시정지/다음, 재생 모드 전환, 볼륨 및 탐색 바가 표시됩니다.</sys:String>
+    <sys:String x:Key="StrGuide_S7_Badge">플레이어</sys:String>
+    <sys:String x:Key="StrGuide_S7_Title">우클릭 빠른 메뉴</sys:String>
+    <sys:String x:Key="StrGuide_S7_Desc">LP에서 우클릭하면 3D 모델 전환, 항상 위, 가사 숨기기, 트레이 최소화, 종료 등을 빠르게 선택할 수 있습니다.</sys:String>
+    <sys:String x:Key="StrGuide_S8_Badge">플레이어</sys:String>
+    <sys:String x:Key="StrGuide_S8_Title">빠른 설정 열기</sys:String>
+    <sys:String x:Key="StrGuide_S8_Desc">제어 바 오른쪽 슬라이더 아이콘(또는 우클릭 「음향 및 설정」)으로 패널을 열 수 있습니다.</sys:String>
+    <sys:String x:Key="StrGuide_S9_Badge">빠른 설정 · 음향</sys:String>
+    <sys:String x:Key="StrGuide_S9_Title">사운드 사용자 지정</sys:String>
+    <sys:String x:Key="StrGuide_S9_Desc">출력 장치 선택, WASAPI 공유/단독 전환, 10밴드 이퀄라이저와 프리셋으로 소리를 다듬을 수 있습니다.</sys:String>
+    <sys:String x:Key="StrGuide_S10_Badge">빠른 설정 · 플레이어</sys:String>
+    <sys:String x:Key="StrGuide_S10_Title">가사 표시 및 외곽선</sys:String>
+    <sys:String x:Key="StrGuide_S10_Desc">클래식 / 강한 기울기 / 3D / 숨김 모드를 전환하고 글자 크기, 줄 간격, 외곽선 강도를 조절하세요.</sys:String>
+    <sys:String x:Key="StrGuide_S11_Badge">빠른 설정 · LP</sys:String>
+    <sys:String x:Key="StrGuide_S11_Title">LP 표시 효과 전환</sys:String>
+    <sys:String x:Key="StrGuide_S11_Desc">아래로 스크롤하면 클래식, 3D 기울기, 리듬, 3D 캐릭터 모델(DaFeiYu / Miku)로 전환할 수 있습니다.</sys:String>
+    <sys:String x:Key="StrGuide_S12_Badge">빠른 설정 · LP</sys:String>
+    <sys:String x:Key="StrGuide_S12_Title">회전 속도 조절</sys:String>
+    <sys:String x:Key="StrGuide_S12_Desc">회전 속도 슬라이더로 한 바퀴에 걸리는 시간을 원하는 템포로 조절하세요.</sys:String>
+    <sys:String x:Key="StrGuide_S13_Badge">빠른 설정 · LP</sys:String>
+    <sys:String x:Key="StrGuide_S13_Title">중심축 홀 설정</sys:String>
+    <sys:String x:Key="StrGuide_S13_Desc">「반투명 캡 / 미니멀 홀 / 숨김」 중 선택하고 스마트 회피로 앨범 중앙 그림을 보호할 수 있습니다.</sys:String>
+    <sys:String x:Key="StrGuide_S14_Badge">플레이어</sys:String>
+    <sys:String x:Key="StrGuide_S14_Title">마우스 휠로 크기 조절</sys:String>
+    <sys:String x:Key="StrGuide_S14_Desc">LP나 모델 위에서 마우스 휠을 굴려 자유롭게 확대/축소할 수 있습니다. 「일반 설정 → 시작 가이드」에서 언제든 다시 볼 수 있습니다.</sys:String>
+
+</ResourceDictionary>

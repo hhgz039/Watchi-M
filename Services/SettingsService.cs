@@ -47,7 +47,7 @@ public sealed class SettingsService
         {
             if (File.Exists(_backupPath) && TryDeserialize(_backupPath, out AppSettings? fromBak))
             {
-                LastLoadWarning = "主配置文件缺失，已从备份恢复设置。";
+                LastLoadWarning = "StrSettings_MissingBackupRestored";
                 return Sanitize(fromBak);
             }
             return Sanitize(new AppSettings());
@@ -71,11 +71,11 @@ public sealed class SettingsService
 
         if (File.Exists(_backupPath) && TryDeserialize(_backupPath, out AppSettings? recovered))
         {
-            LastLoadWarning = "设置文件已损坏（已保留备份），已从上次正常备份恢复。";
+            LastLoadWarning = "StrSettings_CorruptBackupRestored";
             return Sanitize(recovered);
         }
 
-        LastLoadWarning = "设置文件已损坏（旧文件已保留），已恢复默认设置。";
+        LastLoadWarning = "StrSettings_CorruptReset";
         return Sanitize(new AppSettings());
     }
 
@@ -158,9 +158,12 @@ public sealed class SettingsService
         settings.PlayerFontSize = SanitizeFinite(settings.PlayerFontSize, 22.0, 16.0, 32.0);
         settings.LyricLineSpacing = SanitizeFinite(settings.LyricLineSpacing, 5.0, 0.0, 18.0);
         settings.Lyrics3DAngle = SanitizeFinite(settings.Lyrics3DAngle, 38.0, -45.0, 65.0, allowNegative: true);
+        settings.LyricOutlineStrength = SanitizeFinite(settings.LyricOutlineStrength, 12.0, 0.0, 100.0);
         settings.LibraryWidth = SanitizeFinite(settings.LibraryWidth, 900.0, 780.0, 1800.0);
         settings.LibraryHeight = SanitizeFinite(settings.LibraryHeight, 580.0, 520.0, 1200.0);
         settings.LibraryFontSize = SanitizeFinite(settings.LibraryFontSize, 13.0, 11.0, 18.0);
+        settings.GlassOpacityPercent = SanitizeFinite(settings.GlassOpacityPercent, 70.0, 35.0, 100.0);
+        settings.Language = AppLanguage.Normalize(settings.Language);
 
         if (!Enum.IsDefined(settings.PlaybackMode))
             settings.PlaybackMode = PlaybackMode.ListLoop;
@@ -178,6 +181,8 @@ public sealed class SettingsService
             settings.LibrarySortMode = LibrarySortMode.AddedDate;
         if (!Enum.IsDefined(settings.LibraryLayoutMode))
             settings.LibraryLayoutMode = LibraryLayoutMode.TwoColumn;
+        if (!Enum.IsDefined(settings.PerformanceMode))
+            settings.PerformanceMode = PerformanceMode.Auto;
 
         return settings;
     }

@@ -84,7 +84,7 @@ public sealed class MusicLibraryService
         {
             if (File.Exists(_backupPath) && TryDeserialize(_backupPath, out LibraryData? fromBak))
             {
-                LastLoadWarning = "音乐库索引缺失，已从备份恢复。";
+                LastLoadWarning = LocalizationService.Instance.GetString("StrLibSvc_MissingBackupRestored");
                 return SanitizeLibraryData(fromBak!);
             }
             return new LibraryData();
@@ -108,11 +108,11 @@ public sealed class MusicLibraryService
 
         if (File.Exists(_backupPath) && TryDeserialize(_backupPath, out LibraryData? recovered))
         {
-            LastLoadWarning = "音乐库索引已损坏（旧文件已保留），已从上次备份恢复。";
+            LastLoadWarning = LocalizationService.Instance.GetString("StrLibSvc_CorruptBackupRestored");
             return SanitizeLibraryData(recovered!);
         }
 
-        LastLoadWarning = "音乐库索引已损坏（旧文件已保留），已重置为空库。";
+        LastLoadWarning = LocalizationService.Instance.GetString("StrLibSvc_CorruptReset");
         return new LibraryData();
     }
 
@@ -177,7 +177,7 @@ public sealed class MusicLibraryService
             if (playlist == null)
                 continue;
 
-            playlist.Name ??= "未命名歌单";
+            playlist.Name ??= LocalizationService.Instance.GetString("StrCommon_UntitledPlaylist");
             playlist.SongPaths = (playlist.SongPaths ?? [])
                 .Where(p => TryNormalizePath(p, out _))
                 .ToList();
@@ -864,27 +864,52 @@ public sealed class MusicLibraryService
 
     public void RemoveSongFromLibrary(LibrarySong song)
     {
-        string full = song.NormalizedPath;
-        if (string.IsNullOrEmpty(full))
-            return;
+        _ = RemoveSongsFromLibrary([song]);
+    }
 
+    public int RemoveSongsFromLibrary(IEnumerable<LibrarySong> songs)
+    {
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (LibrarySong song in songs)
+        {
+            string full = song.NormalizedPath;
+            if (!string.IsNullOrEmpty(full))
+            {
+                targets.Add(full);
+            }
+        }
+
+        if (targets.Count == 0)
+            return 0;
+
+        int removedCount;
         lock (_dataMutationLock)
         {
             if (_isHydrating)
             {
-                _pendingRemovalsDuringHydration.Add(full);
+                foreach (string full in targets)
+                {
+                    _pendingRemovalsDuringHydration.Add(full);
+                }
             }
 
-            Data.Songs.RemoveAll(s => string.Equals(s.NormalizedPath, full, StringComparison.OrdinalIgnoreCase));
+            removedCount = Data.Songs.RemoveAll(s => targets.Contains(s.NormalizedPath));
             foreach (CustomPlaylist playlist in Data.Playlists)
             {
                 playlist.SongPaths.RemoveAll(
-                    p => TryNormalizePath(p, out string normalized) &&
-                         string.Equals(normalized, full, StringComparison.OrdinalIgnoreCase));
+                    p => TryNormalizePath(p, out string normalized) && targets.Contains(normalized));
             }
-            Interlocked.Increment(ref _dataVersion);
+            if (removedCount > 0)
+            {
+                Interlocked.Increment(ref _dataVersion);
+            }
         }
-        Save();
+
+        if (removedCount > 0)
+        {
+            Save();
+        }
+        return removedCount;
     }
 
     public CustomPlaylist CreatePlaylist(string name)
@@ -959,25 +984,40 @@ public sealed class MusicLibraryService
 
     public void RemoveSongFromPlaylist(CustomPlaylist playlist, LibrarySong song)
     {
-        string full = song.NormalizedPath;
-        if (string.IsNullOrEmpty(full))
-            return;
+        _ = RemoveSongsFromPlaylist(playlist, [song]);
+    }
 
-        bool removed = false;
+    public int RemoveSongsFromPlaylist(CustomPlaylist playlist, IEnumerable<LibrarySong> songs)
+    {
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (LibrarySong song in songs)
+        {
+            string full = song.NormalizedPath;
+            if (!string.IsNullOrEmpty(full))
+            {
+                targets.Add(full);
+            }
+        }
+
+        if (targets.Count == 0)
+            return 0;
+
+        int removedCount;
         lock (_dataMutationLock)
         {
-            removed = playlist.SongPaths.RemoveAll(
-                p => TryNormalizePath(p, out string normalized) &&
-                     string.Equals(normalized, full, StringComparison.OrdinalIgnoreCase)) > 0;
-            if (removed)
+            removedCount = playlist.SongPaths.RemoveAll(
+                p => TryNormalizePath(p, out string normalized) && targets.Contains(normalized));
+            if (removedCount > 0)
             {
                 Interlocked.Increment(ref _dataVersion);
             }
         }
-        if (removed)
+
+        if (removedCount > 0)
         {
             Save();
         }
+        return removedCount;
     }
 
     public sealed class LibraryData

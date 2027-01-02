@@ -36,12 +36,14 @@ public sealed class AppSettings
     public LyricDisplayMode LyricDisplayMode { get; set; } = LyricDisplayMode.Classic;
     public double Lyrics3DAngle { get; set; } = 38.0;
     public bool IsLyricContrastBoostEnabled { get; set; } = true;
+    public double LyricOutlineStrength { get; set; } = 12.0;
     public VinylSpindleMode VinylSpindleMode { get; set; } = VinylSpindleMode.FrostedCap;
     public bool IsSpindleSmartAvoidanceEnabled { get; set; } = true;
     public bool IsVinyl3DTiltEnabled { get; set; }
     public VinylDisplayMode VinylDisplayMode { get; set; } = VinylDisplayMode.Classic;
     public PlayerModelKind PlayerModelKind { get; set; } = PlayerModelKind.DaFeiYu;
     public bool IsShaderAccelerationEnabled { get; set; } = true;
+    public PerformanceMode PerformanceMode { get; set; } = PerformanceMode.Auto;
     public bool AutoCheckUpdates { get; set; } = true;
     public bool AutoDownloadUpdates { get; set; } = true;
     public DateTimeOffset? LastUpdateCheckUtc { get; set; }
@@ -50,6 +52,9 @@ public sealed class AppSettings
     public double LibraryHeight { get; set; } = 580;
     public double LibraryFontSize { get; set; } = 13.0;
     public bool IsDarkTheme { get; set; }
+    public string Language { get; set; } = AppLanguage.ZhCN;
+    public double GlassOpacityPercent { get; set; } = 70.0;
+    public bool HasCompletedOnboarding { get; set; }
     public LibrarySortMode LibrarySortMode { get; set; } = LibrarySortMode.AddedDate;
     public bool LibrarySortDescending { get; set; } = true;
     public LibraryLayoutMode LibraryLayoutMode { get; set; } = LibraryLayoutMode.TwoColumn;

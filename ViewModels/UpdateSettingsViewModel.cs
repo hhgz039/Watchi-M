@@ -21,9 +21,11 @@ public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
         _updateService = updateService;
         _fileDialogService = fileDialogService ?? new FileDialogService();
         _updateService.StateChanged += OnServiceStateChanged;
+        LocalizationService.Instance.LanguageChanged += OnServiceStateChanged;
     }
 
     public string CurrentVersionText => _updateService.CurrentVersionText;
+    public string RepositoryUrl => UpdateService.RepositoryUrl;
     public string InstallKindLabel => _updateService.InstallKindLabel;
     public string InstallDirectoryPath => _updateService.InstallDirectoryPath;
     public bool CanChangeInstallLocation =>
@@ -99,6 +101,36 @@ public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
         => _updateService.OpenReleasesPage();
 
     [RelayCommand]
+    private void OpenRepository()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = UpdateService.RepositoryUrl,
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Ignore shell launch failures.
+        }
+    }
+
+    [RelayCommand]
+    private void CopyRepositoryUrl()
+    {
+        try
+        {
+            System.Windows.Clipboard.SetText(UpdateService.RepositoryUrl);
+        }
+        catch
+        {
+            // Ignore transient clipboard lock errors.
+        }
+    }
+
+    [RelayCommand]
     private void OpenInstallDirectory()
         => _updateService.OpenInstallDirectory();
 
@@ -109,7 +141,7 @@ public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
             return;
 
         string? selected = _fileDialogService.PickFolder(
-            "选择 Watchi M 的新安装位置（系统将在所选文件夹下创建或使用 WatchiM 目录）",
+            LocalizationService.Instance.GetString("StrUpd_MigPickTitle"),
             _updateService.InstallDirectoryPath);
         if (string.IsNullOrWhiteSpace(selected))
             return;
@@ -122,15 +154,15 @@ public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
         {
             System.Windows.MessageBox.Show(
                 validationError,
-                "无法更改安装位置",
+                LocalizationService.Instance.GetString("StrUpd_MigCannotTitle"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
             return;
         }
 
         MessageBoxResult confirm = System.Windows.MessageBox.Show(
-            $"确认将 Watchi M 迁移到以下位置？\n\n目标位置：\n{resolvedTarget}\n\n• 设置、音乐库与歌单（%AppData%\\Watchi M）将完整保留\n• 迁移完成后将自动重启软件，并清理原安装目录",
-            "更改安装位置",
+            LocalizationService.Instance.Format("StrUpd_MigConfirmBody", resolvedTarget),
+            LocalizationService.Instance.GetString("StrUpd_MigConfirmTitle"),
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
 
@@ -142,7 +174,7 @@ public partial class UpdateSettingsViewModel : ObservableObject, IDisposable
         {
             System.Windows.MessageBox.Show(
                 message,
-                "迁移安装位置失败",
+                LocalizationService.Instance.GetString("StrUpd_MigFailedTitle"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }

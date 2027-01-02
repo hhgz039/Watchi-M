@@ -109,11 +109,11 @@ public partial class LibrarySong : ObservableObject
 
     [JsonIgnore]
     public string DisplayArtist =>
-        string.IsNullOrWhiteSpace(Artist) ? "未知艺术家" : Artist;
+        string.IsNullOrWhiteSpace(Artist) ? Services.LocalizationService.Instance.GetString("StrCommon_UnknownArtist") : Artist;
 
     [JsonIgnore]
     public string DisplayAlbum =>
-        string.IsNullOrWhiteSpace(Album) ? "未知专辑" : Album;
+        string.IsNullOrWhiteSpace(Album) ? Services.LocalizationService.Instance.GetString("StrCommon_UnknownAlbum") : Album;
 
     [JsonIgnore]
     public string DurationText =>

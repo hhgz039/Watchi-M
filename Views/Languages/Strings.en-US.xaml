@@ -1,0 +1,465 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Common -->
+    <sys:String x:Key="StrCommon_Close">Close</sys:String>
+    <sys:String x:Key="StrCommon_CloseEsc">Close (Esc)</sys:String>
+    <sys:String x:Key="StrCommon_Collapse">Collapse</sys:String>
+    <sys:String x:Key="StrCommon_CollapseSettingsEsc">Close Settings (Esc)</sys:String>
+    <sys:String x:Key="StrCommon_Cancel">Cancel</sys:String>
+    <sys:String x:Key="StrCommon_Save">Save</sys:String>
+    <sys:String x:Key="StrCommon_Create">Create</sys:String>
+    <sys:String x:Key="StrCommon_Reset">Reset</sys:String>
+    <sys:String x:Key="StrCommon_Refresh">Refresh</sys:String>
+    <sys:String x:Key="StrCommon_RestoreDefault">Restore Defaults</sys:String>
+    <sys:String x:Key="StrCommon_Minimize">Minimize</sys:String>
+    <sys:String x:Key="StrCommon_MaximizeRestore">Maximize / Restore</sys:String>
+    <sys:String x:Key="StrCommon_Exit">Exit</sys:String>
+    <sys:String x:Key="StrCommon_ExitApp">Quit Watchi M</sys:String>
+    <sys:String x:Key="StrCommon_Back">Back</sys:String>
+    <sys:String x:Key="StrCommon_UnknownError">Unknown error</sys:String>
+    <sys:String x:Key="StrCommon_Unknown">Unknown</sys:String>
+    <sys:String x:Key="StrCommon_UnknownArtist">Unknown Artist</sys:String>
+    <sys:String x:Key="StrCommon_UnknownAlbum">Unknown Album</sys:String>
+    <sys:String x:Key="StrCommon_SystemDefault">System Default</sys:String>
+    <sys:String x:Key="StrCommon_UntitledPlaylist">Untitled Playlist</sys:String>
+    <sys:String x:Key="StrCommon_UntitledPreset">Untitled Preset</sys:String>
+    <sys:String x:Key="StrCommon_NoCustomPlaylist">(No playlists yet)</sys:String>
+    <sys:String x:Key="StrCommon_NewPlaylistEllipsis">+ New Playlist...</sys:String>
+    <sys:String x:Key="StrCommon_PlaylistCountItem">{0} ({1} tracks)</sys:String>
+    <sys:String x:Key="StrCommon_SongCountShort">{0} tracks</sys:String>
+    <sys:String x:Key="StrCommon_ArtistSongCount">{0} · {1} tracks</sys:String>
+    <sys:String x:Key="StrCommon_TotalSongs">{0} tracks</sys:String>
+    <sys:String x:Key="StrCommon_TotalAlbums">{0} albums</sys:String>
+    <sys:String x:Key="StrCommon_SelectedCount">{0} selected</sys:String>
+
+    <!-- Language & Theme -->
+    <sys:String x:Key="StrLang_Title">Language</sys:String>
+    <sys:String x:Key="StrLang_Desc">Switch interface language immediately without restarting</sys:String>
+    <sys:String x:Key="StrTheme_Light">Yunli</sys:String>
+    <sys:String x:Key="StrTheme_Dark">Moli</sys:String>
+    <sys:String x:Key="StrTheme_ToggleMenu">Switch Yunli / Moli Theme</sys:String>
+    <sys:String x:Key="StrTheme_ToggleTip">Switch between Yunli (Light) and Moli (Dark)</sys:String>
+    <sys:String x:Key="StrTheme_LabelFmt">Theme: {0}</sys:String>
+
+    <!-- Crash & Warnings -->
+    <sys:String x:Key="StrApp_CrashTitle">Watchi M Error</sys:String>
+    <sys:String x:Key="StrApp_CrashBody">An unexpected error occurred and was safely intercepted to prevent a crash.&#10;Error: {0}&#10;&#10;Details saved to: %LocalAppData%\WatchiM\crash.log</sys:String>
+    <sys:String x:Key="StrApp_AudioAlertTitle">Watchi M Audio Notice</sys:String>
+    <sys:String x:Key="StrApp_Tooltip">Watchi M - Floating Desktop Music Player</sys:String>
+    <sys:String x:Key="StrSettings_MissingBackupRestored">Settings file was missing and restored from backup.</sys:String>
+    <sys:String x:Key="StrSettings_CorruptBackupRestored">Settings file was corrupted (backup kept) and restored from the last valid copy.</sys:String>
+    <sys:String x:Key="StrSettings_CorruptReset">Settings file was corrupted (old file kept); default settings restored.</sys:String>
+    <sys:String x:Key="StrLibSvc_MissingBackupRestored">Library index was missing and restored from backup.</sys:String>
+    <sys:String x:Key="StrLibSvc_CorruptBackupRestored">Library index was corrupted (old file kept) and restored from backup.</sys:String>
+    <sys:String x:Key="StrLibSvc_CorruptReset">Library index was corrupted (old file kept) and reset to an empty library.</sys:String>
+    <sys:String x:Key="StrModel_NotFound">Model file {0} was not found. Make sure Assets\{0} is in the same directory as the app.</sys:String>
+
+    <!-- File Dialogs -->
+    <sys:String x:Key="StrDlg_PickAudioTitle">Select Audio Files</sys:String>
+    <sys:String x:Key="StrDlg_AudioFilter">Audio Files (*.mp3;*.flac;*.wav;*.ogg;*.opus;*.m4a;*.aac;*.wma;*.aiff;*.aif)|*.mp3;*.flac;*.wav;*.ogg;*.opus;*.m4a;*.aac;*.wma;*.aiff;*.aif|All Files (*.*)|*.*</sys:String>
+    <sys:String x:Key="StrDlg_PickMusicFolder">Select Music Folder</sys:String>
+    <sys:String x:Key="StrDlg_PickLrcTitle">Select Lyrics File</sys:String>
+    <sys:String x:Key="StrDlg_LrcFilter">Lyrics Files (*.lrc;*.txt)|*.lrc;*.txt|All Files (*.*)|*.*</sys:String>
+
+    <!-- Tray Menu -->
+    <sys:String x:Key="StrTray_ToggleWindow">Show / Hide Player</sys:String>
+    <sys:String x:Key="StrTray_OpenFiles">Open Files...</sys:String>
+    <sys:String x:Key="StrTray_OpenFolder">Open Folder...</sys:String>
+    <sys:String x:Key="StrTray_OpenPanel">Queue &amp; Audio Panel</sys:String>
+    <sys:String x:Key="StrTray_Topmost">Always on Top</sys:String>
+    <sys:String x:Key="StrTray_Minimize">Minimize to Tray</sys:String>
+    <sys:String x:Key="StrTray_Exit">Exit Watchi M</sys:String>
+
+    <!-- Main Player Window -->
+    <sys:String x:Key="StrPlayer_MenuOpenLibrary">Open Library</sys:String>
+    <sys:String x:Key="StrPlayer_MenuSettings">Audio &amp; Settings</sys:String>
+    <sys:String x:Key="StrPlayer_MenuOpenFiles">Open Audio Files...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuOpenFolder">Open Music Folder...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuLoadLrc">Load .lrc Lyrics...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuTopmost">Always on Top</sys:String>
+    <sys:String x:Key="StrPlayer_MenuModelDaFeiYu">3D Model: DaFeiYu</sys:String>
+    <sys:String x:Key="StrPlayer_MenuModelMiku">3D Model: Miku</sys:String>
+    <sys:String x:Key="StrPlayer_MenuHideVinyl">Hide Vinyl</sys:String>
+    <sys:String x:Key="StrPlayer_MenuHideLyrics">Hide Lyrics</sys:String>
+    <sys:String x:Key="StrPlayer_MenuMinimizeToTray">Minimize to Tray</sys:String>
+    <sys:String x:Key="StrPlayer_TipToggleScale">Zoom 1.35× / Reset</sys:String>
+    <sys:String x:Key="StrPlayer_TipVinyl">Click cover for Library · Drag to move · Scroll to zoom</sys:String>
+    <sys:String x:Key="StrPlayer_TipModel">Click for Library · Drag to move · Scroll to zoom</sys:String>
+    <sys:String x:Key="StrPlayer_TipPrev">Previous</sys:String>
+    <sys:String x:Key="StrPlayer_TipPlayPause">Play / Pause</sys:String>
+    <sys:String x:Key="StrPlayer_TipNext">Next</sys:String>
+    <sys:String x:Key="StrPlayer_TipEqSettings">Audio &amp; Output Settings</sys:String>
+    <sys:String x:Key="StrPlayer_TipVolume">Volume</sys:String>
+    <sys:String x:Key="StrPlayer_TipMute">Mute</sys:String>
+    <sys:String x:Key="StrPlayer_DefaultLyric">Drop audio files or folders here to start listening</sys:String>
+    <sys:String x:Key="StrPlayer_NoLyric">No lyrics (drop an .lrc file to load)</sys:String>
+
+    <!-- Playback Modes -->
+    <sys:String x:Key="StrMode_ListLoop">List Loop</sys:String>
+    <sys:String x:Key="StrMode_SingleLoop">Repeat One</sys:String>
+    <sys:String x:Key="StrMode_Sequential">Sequential</sys:String>
+    <sys:String x:Key="StrMode_Shuffle">Shuffle</sys:String>
+
+    <!-- Audio Engine & Status -->
+    <sys:String x:Key="StrAudio_StandbyExclusive">Idle · WASAPI Exclusive</sys:String>
+    <sys:String x:Key="StrAudio_StandbyShared">Idle · WASAPI Shared</sys:String>
+    <sys:String x:Key="StrAudio_SwitchingExclusive">Switching · WASAPI Exclusive...</sys:String>
+    <sys:String x:Key="StrAudio_SwitchingShared">Switching · WASAPI Shared...</sys:String>
+    <sys:String x:Key="StrAudio_ModeExclusive">WASAPI Exclusive</sys:String>
+    <sys:String x:Key="StrAudio_ModeShared">WASAPI Shared</sys:String>
+    <sys:String x:Key="StrAudio_UnknownBits">Unknown bit depth</sys:String>
+    <sys:String x:Key="StrAudio_OpenFailed">Unable to open or play audio: {0}</sys:String>
+    <sys:String x:Key="StrAudio_ReleaseTimeoutFallback">Audio driver release timed out. Automatically fell back to WASAPI Shared mode.</sys:String>
+    <sys:String x:Key="StrAudio_NoDevice">No available audio output device detected.</sys:String>
+    <sys:String x:Key="StrAudio_SwitchFailed">Failed to switch audio output: {0}</sys:String>
+    <sys:String x:Key="StrAudio_ExclusiveFallback">WASAPI Exclusive initialization failed (device busy or unsupported format). Fell back to Shared mode.</sys:String>
+    <sys:String x:Key="StrAudio_DeviceDisconnected">Audio output device disconnected. Switched to the system default device.</sys:String>
+    <sys:String x:Key="StrAudio_PlaybackInterrupted">Playback interrupted: {0}</sys:String>
+    <sys:String x:Key="StrAudio_DeviceUnplugged">Current audio device unplugged. Switched to the default output device.</sys:String>
+    <sys:String x:Key="StrAudio_DefaultSwitched">System default audio device changed. Seamlessly switched output.</sys:String>
+    <sys:String x:Key="StrAudio_DeviceWithDefault">{0} (System Default)</sys:String>
+
+    <!-- MainViewModel Notifications -->
+    <sys:String x:Key="StrMsg_RestorePlaylistFailed">Failed to restore previous playlist: {0}</sys:String>
+    <sys:String x:Key="StrMsg_OpImportAudio">Import audio</sys:String>
+    <sys:String x:Key="StrMsg_OpLoadLrc">Load lyrics</sys:String>
+    <sys:String x:Key="StrMsg_OpFailed">{0} failed: {1}</sys:String>
+    <sys:String x:Key="StrMsg_FileMissing">File not found: {0}</sys:String>
+    <sys:String x:Key="StrMsg_PlayFailed">Playback failed: {0}</sys:String>
+    <sys:String x:Key="StrMsg_SwitchTrackFailed">Failed to switch track: {0}</sys:String>
+    <sys:String x:Key="StrMsg_FileMissingOrUnsupported">File missing or unsupported format: {0}</sys:String>
+    <sys:String x:Key="StrMsg_NowPlaying">Now playing: {0}</sys:String>
+    <sys:String x:Key="StrMsg_NextWillPlay">Up next: {0}</sys:String>
+    <sys:String x:Key="StrMsg_SeekFailed">Seek failed: {0}</sys:String>
+    <sys:String x:Key="StrMsg_ControlFailed">Playback control failed: {0}</sys:String>
+    <sys:String x:Key="StrMsg_TrackStateFailed">Failed to update track state: {0}</sys:String>
+    <sys:String x:Key="StrMsg_QueueInsertFailed">Failed to insert into queue: {0}</sys:String>
+
+    <!-- Equalizer Built-in Presets -->
+    <sys:String x:Key="StrEq_Original">Flat</sys:String>
+    <sys:String x:Key="StrEq_Bass">Bass Boost</sys:String>
+    <sys:String x:Key="StrEq_Vocal">Vocal</sys:String>
+    <sys:String x:Key="StrEq_Clear">Crisp</sys:String>
+    <sys:String x:Key="StrEq_Cinema">Cinema</sys:String>
+    <sys:String x:Key="StrEq_CustomFmt">Custom {0}</sys:String>
+    <sys:String x:Key="StrEq_CustomSuffix">{0} (Custom)</sys:String>
+    <sys:String x:Key="StrEq_Title">10-Band Equalizer</sys:String>
+    <sys:String x:Key="StrEq_CurrentFmt">Preset: {0}</sys:String>
+    <sys:String x:Key="StrEq_SavePreset">+ Save Preset</sys:String>
+    <sys:String x:Key="StrEq_DeletePreset">Delete Preset</sys:String>
+
+    <!-- Library Sort & Navigation -->
+    <sys:String x:Key="StrSort_AddedDate">Date Added</sys:String>
+    <sys:String x:Key="StrSort_Duration">Duration</sys:String>
+    <sys:String x:Key="StrSort_FileSize">File Size</sys:String>
+    <sys:String x:Key="StrLib_Title">Library</sys:String>
+    <sys:String x:Key="StrLib_MyPlaylists">My Playlists</sys:String>
+    <sys:String x:Key="StrLib_TabAll">All</sys:String>
+    <sys:String x:Key="StrLib_TabPlaylists">Playlists</sys:String>
+    <sys:String x:Key="StrLib_TabArtists">Artists</sys:String>
+    <sys:String x:Key="StrLib_TabAlbums">Albums</sys:String>
+    <sys:String x:Key="StrLib_BackTip">Return to vinyl player</sys:String>
+    <sys:String x:Key="StrLib_SearchPlaceholder">Search songs / artists / albums</sys:String>
+    <sys:String x:Key="StrLib_Settings">Settings</sys:String>
+    <sys:String x:Key="StrLib_SettingsTip">Audio &amp; Settings</sys:String>
+    <sys:String x:Key="StrLib_AddFolder">+ Add Folder</sys:String>
+    <sys:String x:Key="StrLib_RefreshTip">Rescan music folders</sys:String>
+    <sys:String x:Key="StrLib_PinTip">Pin window on top</sys:String>
+    <sys:String x:Key="StrLib_AllAlbums">← All Albums</sys:String>
+    <sys:String x:Key="StrLib_PlayAlbum">Play Album</sys:String>
+    <sys:String x:Key="StrLib_SortTip">Sort by</sys:String>
+    <sys:String x:Key="StrLib_SortOrderTip">Toggle ascending / descending</sys:String>
+    <sys:String x:Key="StrLib_ColSong">Title</sys:String>
+    <sys:String x:Key="StrLib_ColArtistAlbum">Artist &amp; Album</sys:String>
+    <sys:String x:Key="StrLib_ColSongArtist">Title / Artist</sys:String>
+    <sys:String x:Key="StrLib_ColDuration">Time</sys:String>
+    <sys:String x:Key="StrLib_EmptyTitle">No songs yet</sys:String>
+    <sys:String x:Key="StrLib_EmptyDesc">Choose a local music folder to organize titles, artists, and album covers</sys:String>
+    <sys:String x:Key="StrLib_ChooseMusicFolder">Choose Music Folder</sys:String>
+    <sys:String x:Key="StrLib_LocateCurrentTip">Scroll to currently playing track</sys:String>
+
+    <!-- Library Menus & Multi-Select -->
+    <sys:String x:Key="StrMenu_PlayNow">Play Now</sys:String>
+    <sys:String x:Key="StrMenu_PlayNext">Play Next</sys:String>
+    <sys:String x:Key="StrMenu_AddToPlaylist">Add to Playlist</sys:String>
+    <sys:String x:Key="StrMenu_MultiSelect">Multi-Select</sys:String>
+    <sys:String x:Key="StrMenu_ExitMultiSelect">Exit Multi-Select</sys:String>
+    <sys:String x:Key="StrMenu_DeleteSong">Delete Track</sys:String>
+    <sys:String x:Key="StrMenu_RemoveFromPlaylist">Remove from Playlist</sys:String>
+    <sys:String x:Key="StrMenu_RemoveFromList">Remove from List</sys:String>
+    <sys:String x:Key="StrMenu_DeletePlaylist">Delete Playlist</sys:String>
+    <sys:String x:Key="StrMenu_DeleteBatchFmt">{0} ({1})</sys:String>
+    <sys:String x:Key="StrLib_RemoveFromPlaylistTip">Remove selected tracks from this playlist</sys:String>
+    <sys:String x:Key="StrLib_DeleteFromLibTip">Remove selected tracks from library (local files are kept)</sys:String>
+    <sys:String x:Key="StrLib_SelectAll">Select All</sys:String>
+    <sys:String x:Key="StrLib_DeselectAll">Deselect All</sys:String>
+    <sys:String x:Key="StrLib_AddToPlaylistDrop">Add to Playlist ▾</sys:String>
+    <sys:String x:Key="StrLib_CancelMultiSelect">Cancel</sys:String>
+    <sys:String x:Key="StrLib_CancelMultiSelectTip">Exit multi-select and clear selection</sys:String>
+
+    <!-- Playlists & Song Picker -->
+    <sys:String x:Key="StrPl_AddAllToQueue">Add to Queue</sys:String>
+    <sys:String x:Key="StrPl_AddAllToQueueTip">Add all tracks in this playlist to the playback queue</sys:String>
+    <sys:String x:Key="StrPl_AddSongs">+ Add Tracks</sys:String>
+    <sys:String x:Key="StrPl_AddSongsTip">Quickly pick tracks from your library</sys:String>
+    <sys:String x:Key="StrPl_NewPlaylist">+ New Playlist</sys:String>
+    <sys:String x:Key="StrPl_PickerTitleFmt">Add Tracks to "{0}"</sys:String>
+    <sys:String x:Key="StrPl_PickerTitleDefault">Add Tracks to Playlist</sys:String>
+    <sys:String x:Key="StrPl_PickerConfirmFmt">Add ({0})</sys:String>
+    <sys:String x:Key="StrPl_PickerConfirm">Add to Playlist</sys:String>
+    <sys:String x:Key="StrPl_HideAdded">Hide Added</sys:String>
+    <sys:String x:Key="StrPl_AlreadyAdded">Added</sys:String>
+    <sys:String x:Key="StrPl_NoMatch">No matching tracks found</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsTitle">This playlist is empty</sys:String>
+    <sys:String x:Key="StrPl_EmptyListTitle">No playlists yet</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsDesc">Quickly pick songs from your library to add here</sys:String>
+    <sys:String x:Key="StrPl_EmptyListDesc">Create a playlist first, then add your favorite tracks</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsAction">+ Add from Library</sys:String>
+    <sys:String x:Key="StrLib_InitFailed">Failed to initialize library: {0}</sys:String>
+    <sys:String x:Key="StrLib_Scanning">Scanning music folders...</sys:String>
+    <sys:String x:Key="StrLib_ScanningCount">Reading covers and metadata... {0} scanned</sys:String>
+    <sys:String x:Key="StrLib_RemovedFromPl">Removed {1} tracks from "{0}"</sys:String>
+    <sys:String x:Key="StrLib_RemovedFromLib">Removed {0} tracks from library</sys:String>
+    <sys:String x:Key="StrLib_AddedToPl">Added {1} tracks to "{0}"</sys:String>
+    <sys:String x:Key="StrLib_AllAlreadyInPl">All selected tracks are already in "{0}"</sys:String>
+    <sys:String x:Key="StrLib_PlEmptyMsg">Playlist "{0}" has no tracks yet</sys:String>
+    <sys:String x:Key="StrLib_PlNoPlayableMsg">No playable tracks in "{0}"</sys:String>
+    <sys:String x:Key="StrLib_PlPlayingMsg">Playing "{0}" ({1} tracks)</sys:String>
+    <sys:String x:Key="StrLib_PlQueuedMsg">Added {1} tracks from "{0}" to queue</sys:String>
+    <sys:String x:Key="StrLib_PlAllQueuedMsg">All tracks in "{0}" are already in the queue</sys:String>
+    <sys:String x:Key="StrLib_EmptyPromptImport">Your library is empty. Click "+ Add Folder" to import music first</sys:String>
+
+    <!-- Panel Window -->
+    <sys:String x:Key="StrPanel_WindowTitle">Watchi M Audio &amp; Queue</sys:String>
+    <sys:String x:Key="StrPanel_TabQueue">Queue</sys:String>
+    <sys:String x:Key="StrPanel_TabAudio">Audio</sys:String>
+    <sys:String x:Key="StrPanel_TabPlayer">Player</sys:String>
+    <sys:String x:Key="StrPanel_TabSoftware">General</sys:String>
+    <sys:String x:Key="StrPanel_PinTip">Pin player window on top (player only)</sys:String>
+    <sys:String x:Key="StrPanel_ClearQueue">Clear Queue</sys:String>
+    <sys:String x:Key="StrPanel_OpenFolder">Open File Location</sys:String>
+    <sys:String x:Key="StrPanel_RemoveFromQueue">Remove from Queue</sys:String>
+    <sys:String x:Key="StrPanel_QueueEmptyTitle">Queue is empty</sys:String>
+    <sys:String x:Key="StrPanel_QueueEmptyDesc">Drag audio files or folders here to start playing</sys:String>
+
+    <!-- Settings Tabs (Library) -->
+    <sys:String x:Key="StrSet_TabLibrary">Library</sys:String>
+    <sys:String x:Key="StrSet_TabPlayer">Player</sys:String>
+    <sys:String x:Key="StrSet_TabSoftware">General</sys:String>
+
+    <!-- Audio Output & Library Settings -->
+    <sys:String x:Key="StrSet_AudioOutput">Audio Output</sys:String>
+    <sys:String x:Key="StrSet_OutputDevice">Output Device</sys:String>
+    <sys:String x:Key="StrSet_OutputMode">Output Mode</sys:String>
+    <sys:String x:Key="StrSet_WasapiShared">WASAPI Shared</sys:String>
+    <sys:String x:Key="StrSet_WasapiExclusive">WASAPI Exclusive</sys:String>
+    <sys:String x:Key="StrSet_Crossfade">Crossfade</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeTip">Keep Gapless playback when off; apply equal-power crossfade when on (skipped for tracks under 30s)</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeOff">Off (Gapless)</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeSec">{0:0.#} s</sys:String>
+    <sys:String x:Key="StrSet_Limiter">Soft Limiter</sys:String>
+    <sys:String x:Key="StrSet_LimiterDesc">Prevents clipping and distortion</sys:String>
+    <sys:String x:Key="StrSet_LimiterDescLong">Smooths transient peaks from high volume or EQ boost to prevent clipping</sys:String>
+    <sys:String x:Key="StrSet_LimiterTip">Look-ahead soft limiter with DC blocking prevents clipping and distortion from high volume or EQ gain</sys:String>
+    <sys:String x:Key="StrSet_AutoScaleFmt">Auto Scale: {0:0.00}x</sys:String>
+    <sys:String x:Key="StrSet_LibFontSize">Library Font Size</sys:String>
+    <sys:String x:Key="StrSet_LibLayout">Library Layout</sys:String>
+    <sys:String x:Key="StrSet_LayoutSingle">Single List</sys:String>
+    <sys:String x:Key="StrSet_LayoutTwo">Two Columns</sys:String>
+    <sys:String x:Key="StrSet_Opacity">Glass Opacity</sys:String>
+    <sys:String x:Key="StrSet_OpacityTip">Adjust glass opacity for Library and Quick Settings panels (text stays crisp)</sys:String>
+    <sys:String x:Key="StrSet_OpacitySliderTip">Background opacity (35% most translucent, 100% solid, default 70%)</sys:String>
+    <sys:String x:Key="StrSet_OpacityResetTip">Reset opacity to 70%</sys:String>
+
+    <!-- Player & Lyric Settings -->
+    <sys:String x:Key="StrSet_LyricDisplay">Lyrics Display</sys:String>
+    <sys:String x:Key="StrSet_ResetTypographyTip">Reset font size, line spacing, outline, 3D angle, and contrast boost</sys:String>
+    <sys:String x:Key="StrSet_DisplayMode">Display Mode</sys:String>
+    <sys:String x:Key="StrSet_ModeClassic">Classic</sys:String>
+    <sys:String x:Key="StrSet_ModeUltraTilt">Ultra Tilt</sys:String>
+    <sys:String x:Key="StrSet_Mode3D">3D</sys:String>
+    <sys:String x:Key="StrSet_ModeHidden">Hidden</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngle">3D Lyric Angle</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleTip">Adjust perspective tilt angle for 3D lyrics</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleSliderTip">Tilt right for deeper perspective, left to reverse (default 38°)</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleResetTip">Reset to default 38° angle</sys:String>
+    <sys:String x:Key="StrSet_ContrastBoost">Contrast Boost</sys:String>
+    <sys:String x:Key="StrSet_ContrastBoostTip">Improves readability of dimmed lyric lines on similar backgrounds</sys:String>
+    <sys:String x:Key="StrSet_PlayerFontSize">Player Font Size</sys:String>
+    <sys:String x:Key="StrSet_LyricSpacing">Line Spacing</sys:String>
+    <sys:String x:Key="StrSet_LyricOutline">Lyric Outline</sys:String>
+    <sys:String x:Key="StrSet_LyricOutlineTip">Adjust soft dark glow around lyrics (0% off, 100% strongest)</sys:String>
+    <sys:String x:Key="StrSet_LyricOutlineSliderTip">Soft glow strength for Classic, Ultra Tilt, and 3D lyrics (default 12%, 0% off)</sys:String>
+    <sys:String x:Key="StrPreview_Line1">Maybe it fades away</sys:String>
+    <sys:String x:Key="StrPreview_Line2">Slowly into the gentle wind</sys:String>
+    <sys:String x:Key="StrPreview_Line3">Leaving a quiet melody</sys:String>
+
+    <!-- Vinyl & 3D Model Settings -->
+    <sys:String x:Key="StrSet_VinylDisplay">Vinyl Display</sys:String>
+    <sys:String x:Key="StrSet_VinylClassicTip">Standard flat vinyl disc</sys:String>
+    <sys:String x:Key="StrSet_Vinyl3DTip">Fixed-angle 3D tilted vinyl disc</sys:String>
+    <sys:String x:Key="StrSet_VinylPulse">Pulse</sys:String>
+    <sys:String x:Key="StrSet_VinylPulseTip">3D tilted vinyl with subtle breathing pulse</sys:String>
+    <sys:String x:Key="StrSet_VinylModel">Model</sys:String>
+    <sys:String x:Key="StrSet_VinylModelTip">Replace vinyl with a 3D character model (DaFeiYu / Miku)</sys:String>
+    <sys:String x:Key="StrSet_VinylHiddenTip">Hide vinyl disc and show lyrics/controls only</sys:String>
+    <sys:String x:Key="StrSet_3DModel">3D Model</sys:String>
+    <sys:String x:Key="StrSet_ModelDaFeiYu">DaFeiYu</sys:String>
+    <sys:String x:Key="StrSet_ModelDaFeiYuTip">Switch to DaFeiYu 3D model</sys:String>
+    <sys:String x:Key="StrSet_ModelMikuTip">Switch to Miku 3D animated model</sys:String>
+    <sys:String x:Key="StrSet_VinylSpeed">Spin Speed</sys:String>
+    <sys:String x:Key="StrSet_SecFmt">{0:0.#}s</sys:String>
+    <sys:String x:Key="StrSet_DiscSize">Player Scale</sys:String>
+    <sys:String x:Key="StrSet_Spindle">Center Spindle</sys:String>
+    <sys:String x:Key="StrSet_SpindleCap">Frosted Cap</sys:String>
+    <sys:String x:Key="StrSet_SpindleHole">Minimal Hole</sys:String>
+    <sys:String x:Key="StrSet_SpindleHidden">Hidden</sys:String>
+    <sys:String x:Key="StrSet_SmartAvoid">Smart Dodge</sys:String>
+    <sys:String x:Key="StrSet_SmartAvoidFull">Smart Center Artwork Avoidance</sys:String>
+
+    <!-- Software Settings & Shader -->
+    <sys:String x:Key="StrPerf_Label">Performance</sys:String>
+    <sys:String x:Key="StrPerf_First">Performance First</sys:String>
+    <sys:String x:Key="StrPerf_Auto">Auto</sys:String>
+    <sys:String x:Key="StrPerf_PowerSaver">Power Saver</sys:String>
+    <sys:String x:Key="StrPerf_Tip">Performance First: matches display refresh rate during playback/interaction without exceeding it; Auto: scales cleanly with load; Power Saver: caps FPS and lowers shader/background load</sys:String>
+    <sys:String x:Key="StrSet_ShaderAccel">GPU Shader Acceleration</sys:String>
+    <sys:String x:Key="StrSet_ShaderTip">Use hardware ps_2_0 shaders when supported; weaker/software devices use simplified effects; disable for pure CPU rendering</sys:String>
+    <sys:String x:Key="StrSet_ShaderDesc">Delivers full monitor refresh rate when headroom allows, pauses unneeded rendering when hidden/idle, and backs off smoothly under load to protect audio &amp; input.</sys:String>
+    <sys:String x:Key="StrShader_CpuBusy">CPU-only · System CPU {0:0}% · Eco {1:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_Off">Disabled · CPU rendering only (0% GPU usage)</sys:String>
+    <sys:String x:Key="StrShader_Standby">Idle Standby ({0:0}Hz · Render Paused)</sys:String>
+    <sys:String x:Key="StrShader_HighLoad">Load Backoff · CPU {0:0}% / GPU {1:0}% · {2:0}/{3:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_Active">Hardware Accel · GPU {0} · {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PerfActive">Performance First · GPU {0} · {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PerfGuard">Thermal/Load Guard · CPU {0:0}% · {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PowerActive">Power Saver · GPU {0} · Cap {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_WeakDevice">Simplified Effects (Tier {0}) · {1:0}/{2:0} FPS</sys:String>
+
+    <!-- Updates -->
+    <sys:String x:Key="StrUpd_Title">Software Updates</sys:String>
+    <sys:String x:Key="StrUpd_AutoCheck">Auto-check updates</sys:String>
+    <sys:String x:Key="StrUpd_AutoDownload">Auto-download updates</sys:String>
+    <sys:String x:Key="StrUpd_InstallLocation">Install Folder</sys:String>
+    <sys:String x:Key="StrUpd_OpenDir">Open</sys:String>
+    <sys:String x:Key="StrUpd_ChangeDir">Move</sys:String>
+    <sys:String x:Key="StrUpd_ChangeDirTip">Move Watchi M to another folder (keeps settings and playlists in %AppData%\Watchi M)</sys:String>
+    <sys:String x:Key="StrUpd_CheckNow">Check Now</sys:String>
+    <sys:String x:Key="StrUpd_Download">Download</sys:String>
+    <sys:String x:Key="StrUpd_CancelDownload">Cancel</sys:String>
+    <sys:String x:Key="StrUpd_RestartNow">Restart &amp; Update</sys:String>
+    <sys:String x:Key="StrUpd_ApplyOnExit">Update on Exit</sys:String>
+    <sys:String x:Key="StrUpd_Later">Later</sys:String>
+    <sys:String x:Key="StrUpd_OpenDownloadPage">Open Downloads</sys:String>
+    <sys:String x:Key="StrUpd_FooterNote">Updates come from GitHub Releases. Playback is never interrupted, and user data stays in %AppData%\Watchi M.</sys:String>
+    <sys:String x:Key="StrUpd_KindInstalled">Installed</sys:String>
+    <sys:String x:Key="StrUpd_KindPortable">Velopack Portable</sys:String>
+    <sys:String x:Key="StrUpd_KindZip">Legacy ZIP</sys:String>
+    <sys:String x:Key="StrUpd_KindDev">Development</sys:String>
+    <sys:String x:Key="StrUpd_Deferred">Version {0} downloaded and deferred (will not auto-install on restart).</sys:String>
+    <sys:String x:Key="StrUpd_NotChecked">Updates have not been checked yet.</sys:String>
+    <sys:String x:Key="StrUpd_Checking">Checking for updates...</sys:String>
+    <sys:String x:Key="StrUpd_PendingExit">Update {0} will be applied when Watchi M exits.</sys:String>
+    <sys:String x:Key="StrUpd_PendingChoice">Update {0} downloaded and awaiting your choice.</sys:String>
+    <sys:String x:Key="StrUpd_UpToDate">You are up to date ({0}).</sys:String>
+    <sys:String x:Key="StrUpd_DownloadedChoice">Update {0} is ready. Choose when to apply it.</sys:String>
+    <sys:String x:Key="StrUpd_Available">New version {0} is available.</sys:String>
+    <sys:String x:Key="StrUpd_AvailableNotify">Watchi M {0} is available. Open Settings to download.</sys:String>
+    <sys:String x:Key="StrUpd_CheckFailed">Update check failed: {0}</sys:String>
+    <sys:String x:Key="StrUpd_LastAutoFailed">Last automatic check failed (retrying after 24h).</sys:String>
+    <sys:String x:Key="StrUpd_Downloading">Downloading update {0} ({1}%)...</sys:String>
+    <sys:String x:Key="StrUpd_DownloadDone">Update {0} downloaded. Playback will not be interrupted; choose when to apply.</sys:String>
+    <sys:String x:Key="StrUpd_DownloadDoneNotify">Watchi M {0} is ready. Choose Restart, Update on Exit, or Later in Settings.</sys:String>
+    <sys:String x:Key="StrUpd_DownloadCancelled">Download of {0} cancelled.</sys:String>
+    <sys:String x:Key="StrUpd_DownloadFailed">Download failed: {0}</sys:String>
+    <sys:String x:Key="StrUpd_AutoDownloadFailed">Auto-download of {0} failed. Retry in Settings.</sys:String>
+    <sys:String x:Key="StrUpd_ExitApplySet">Update {0} will apply on exit (quit via tray icon).</sys:String>
+    <sys:String x:Key="StrUpd_LaterSet">Deferred update {0}. It will not auto-install on restart.</sys:String>
+    <sys:String x:Key="StrUpd_OpenBrowserFailed">Could not open browser. Visit: {0}</sys:String>
+    <sys:String x:Key="StrUpd_MigPickTitle">Choose a new folder for Watchi M (a WatchiM subfolder will be created if needed)</sys:String>
+    <sys:String x:Key="StrUpd_MigCannotTitle">Cannot Move Installation</sys:String>
+    <sys:String x:Key="StrUpd_MigConfirmTitle">Move Install Folder</sys:String>
+    <sys:String x:Key="StrUpd_MigConfirmBody">Move Watchi M to the following location?&#10;&#10;Target:&#10;{0}&#10;&#10;• Settings, library, and playlists (%AppData%\Watchi M) will be preserved&#10;• The app will restart automatically and clean up the old folder</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedTitle">Move Failed</sys:String>
+    <sys:String x:Key="StrUpd_MigPickValid">Please choose a valid target folder.</sys:String>
+    <sys:String x:Key="StrUpd_MigUnsupported">Moving install folder is not supported in this build.</sys:String>
+    <sys:String x:Key="StrUpd_MigInvalidPath">Invalid path: {0}</sys:String>
+    <sys:String x:Key="StrUpd_MigSameDir">Target is the same as the current install folder.</sys:String>
+    <sys:String x:Key="StrUpd_MigNested">Target cannot contain or be inside the current install folder.</sys:String>
+    <sys:String x:Key="StrUpd_MigNonEmpty">Target folder is not empty. Choose an empty folder or parent folder.</sys:String>
+    <sys:String x:Key="StrUpd_MigNotWritable">Target folder is not writable: {0}</sys:String>
+    <sys:String x:Key="StrUpd_MigOnlyVpk">Only Velopack installed or portable builds support moving the install folder.</sys:String>
+    <sys:String x:Key="StrUpd_MigBusy">An update check or download is in progress. Please try again later.</sys:String>
+    <sys:String x:Key="StrUpd_MigClosed">Update service is closed.</sys:String>
+    <sys:String x:Key="StrUpd_MigCopying">Copying files to {0}...</sys:String>
+    <sys:String x:Key="StrUpd_MigMissingFiles">Critical app files missing in target directory. Move cancelled.</sys:String>
+    <sys:String x:Key="StrUpd_MigRestarting">Files copied. Restarting and cleaning up old folder...</sys:String>
+    <sys:String x:Key="StrUpd_MigDone">Moved to {0}</sys:String>
+    <sys:String x:Key="StrUpd_MigCancelled">Move cancelled.</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedFmt">Move failed: {0}</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedDetail">Failed to move install folder: {0}</sys:String>
+    <sys:String x:Key="StrUpd_DevSkip">Auto-update check is skipped in development builds. Open GitHub Releases to view versions.</sys:String>
+    <sys:String x:Key="StrUpd_ZipSkip">Legacy portable ZIP builds cannot self-update. Download and install Setup.exe from GitHub once to enable updates.</sys:String>
+
+    <!-- Repository & Onboarding Card -->
+    <sys:String x:Key="StrSet_RepoUrl">Repository</sys:String>
+    <sys:String x:Key="StrSet_CopyUrl">Copy URL</sys:String>
+    <sys:String x:Key="StrSet_OpenRepo">Open</sys:String>
+    <sys:String x:Key="StrSet_GuideTitle">Quick Tour</sys:String>
+    <sys:String x:Key="StrSet_GuideDesc">Step-by-step walkthrough of the library, themes, EQ, and vinyl display</sys:String>
+    <sys:String x:Key="StrSet_GuideReplay">Restart Tour</sys:String>
+
+    <!-- Onboarding Guide Window & 14 Steps -->
+    <sys:String x:Key="StrGuide_WinTitle">Watchi M Quick Tour</sys:String>
+    <sys:String x:Key="StrGuide_CloseTip">Close tour (reopen anytime in General settings)</sys:String>
+    <sys:String x:Key="StrGuide_Skip">Skip Tour</sys:String>
+    <sys:String x:Key="StrGuide_Prev">Previous</sys:String>
+    <sys:String x:Key="StrGuide_Next">Next</sys:String>
+    <sys:String x:Key="StrGuide_Done">Done</sys:String>
+
+    <sys:String x:Key="StrGuide_S1_Badge">Player</sys:String>
+    <sys:String x:Key="StrGuide_S1_Title">Click the Vinyl to Open Library</sys:String>
+    <sys:String x:Key="StrGuide_S1_Desc">Welcome to Watchi M! Click the vinyl disc on the left to open the music library and manage your local tracks.</sys:String>
+    <sys:String x:Key="StrGuide_S2_Badge">Library</sys:String>
+    <sys:String x:Key="StrGuide_S2_Title">Import Your Music</sys:String>
+    <sys:String x:Key="StrGuide_S2_Desc">Click the blue "+ Add Folder" button on the top bar to batch-import music folders, or drag audio files right in.</sys:String>
+    <sys:String x:Key="StrGuide_S3_Badge">Library</sys:String>
+    <sys:String x:Key="StrGuide_S3_Title">Switch Themes</sys:String>
+    <sys:String x:Key="StrGuide_S3_Desc">Click "Yunli / Moli" on the top bar to toggle between light and dark themes. The tray menu and player buttons follow automatically.</sys:String>
+    <sys:String x:Key="StrGuide_S4_Badge">Library · Settings</sys:String>
+    <sys:String x:Key="StrGuide_S4_Title">Adjust Library Layout</sys:String>
+    <sys:String x:Key="StrGuide_S4_Desc">Inside Library settings, switch between Single List and Two Columns, and tune font size and glass opacity.</sys:String>
+    <sys:String x:Key="StrGuide_S5_Badge">Library · General</sys:String>
+    <sys:String x:Key="StrGuide_S5_Title">Language, GPU &amp; Updates</sys:String>
+    <sys:String x:Key="StrGuide_S5_Desc">In General settings, switch UI language, toggle GPU Shader Acceleration, check for updates, or open the GitHub repository.</sys:String>
+    <sys:String x:Key="StrGuide_S6_Badge">Player</sys:String>
+    <sys:String x:Key="StrGuide_S6_Title">Playback Controls &amp; Modes</sys:String>
+    <sys:String x:Key="StrGuide_S6_Desc">Hover below the lyrics to access Previous, Play/Pause, Next, playback mode (Sequential / List Loop / Repeat One / Shuffle), volume, and progress bar.</sys:String>
+    <sys:String x:Key="StrGuide_S7_Badge">Player</sys:String>
+    <sys:String x:Key="StrGuide_S7_Title">Right-Click for Quick Menu</sys:String>
+    <sys:String x:Key="StrGuide_S7_Desc">Right-click the vinyl disc to switch 3D models, toggle Always on Top, hide lyrics, minimize to tray, or quit.</sys:String>
+    <sys:String x:Key="StrGuide_S8_Badge">Player</sys:String>
+    <sys:String x:Key="StrGuide_S8_Title">Open Quick Settings</sys:String>
+    <sys:String x:Key="StrGuide_S8_Desc">Click the sliders icon in the control bar (or "Audio &amp; Settings" in the context menu) to open the quick settings panel.</sys:String>
+    <sys:String x:Key="StrGuide_S9_Badge">Quick Settings · Audio</sys:String>
+    <sys:String x:Key="StrGuide_S9_Title">Customize Your Sound</sys:String>
+    <sys:String x:Key="StrGuide_S9_Desc">Pick your output device, switch WASAPI Shared/Exclusive mode, and shape your audio with the 10-band equalizer and presets.</sys:String>
+    <sys:String x:Key="StrGuide_S10_Badge">Quick Settings · Player</sys:String>
+    <sys:String x:Key="StrGuide_S10_Title">Lyrics Display &amp; Outline</sys:String>
+    <sys:String x:Key="StrGuide_S10_Desc">Switch Classic / Ultra Tilt / 3D / Hidden lyric modes, and customize font size, line spacing, and soft glow outline.</sys:String>
+    <sys:String x:Key="StrGuide_S11_Badge">Quick Settings · Vinyl</sys:String>
+    <sys:String x:Key="StrGuide_S11_Title">Switch Vinyl Display</sys:String>
+    <sys:String x:Key="StrGuide_S11_Desc">Scroll down to Vinyl Display to try Classic, 3D Tilt, Pulse, or switch to the DaFeiYu / Miku 3D character models.</sys:String>
+    <sys:String x:Key="StrGuide_S12_Badge">Quick Settings · Vinyl</sys:String>
+    <sys:String x:Key="StrGuide_S12_Title">Adjust Spin Speed</sys:String>
+    <sys:String x:Key="StrGuide_S12_Desc">Drag the Spin Speed slider to control seconds per revolution—slow and relaxed or fast and lively.</sys:String>
+    <sys:String x:Key="StrGuide_S13_Badge">Quick Settings · Vinyl</sys:String>
+    <sys:String x:Key="StrGuide_S13_Title">Configure Center Spindle</sys:String>
+    <sys:String x:Key="StrGuide_S13_Desc">Choose Frosted Cap, Minimal Hole, or Hidden, and enable Smart Center Artwork Avoidance to keep covers clear.</sys:String>
+    <sys:String x:Key="StrGuide_S14_Badge">Player</sys:String>
+    <sys:String x:Key="StrGuide_S14_Title">Scroll to Zoom Player</sys:String>
+    <sys:String x:Key="StrGuide_S14_Desc">Scroll your mouse wheel over the vinyl or 3D model anytime to resize the player. You can replay this tour under General → Quick Tour.</sys:String>
+
+</ResourceDictionary>

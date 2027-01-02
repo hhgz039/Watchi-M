@@ -8,6 +8,7 @@ namespace WatchiM.Models;
 public partial class EqualizerPreset : ObservableObject
 {
     public string Name { get; }
+    public string DisplayName => LocalizeName(Name);
     public IReadOnlyList<double> Gains { get; }
     public bool IsCustom { get; }
 
@@ -21,6 +22,18 @@ public partial class EqualizerPreset : ObservableObject
         _isActive = isActive;
         IsCustom = isCustom;
     }
+
+    public void NotifyDisplayNameChanged() => OnPropertyChanged(nameof(DisplayName));
+
+    public static string LocalizeName(string? name) => name switch
+    {
+        "原声" => Services.LocalizationService.Instance.GetString("StrEq_Original"),
+        "重低音" => Services.LocalizationService.Instance.GetString("StrEq_Bass"),
+        "人声" => Services.LocalizationService.Instance.GetString("StrEq_Vocal"),
+        "清澈" => Services.LocalizationService.Instance.GetString("StrEq_Clear"),
+        "影院" => Services.LocalizationService.Instance.GetString("StrEq_Cinema"),
+        _ => name ?? string.Empty
+    };
 
     public static IReadOnlyList<EqualizerPreset> CreateDefaults() =>
     [

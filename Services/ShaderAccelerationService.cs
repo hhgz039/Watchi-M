@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using WatchiM.Models;
 using Application = System.Windows.Application;
 using Timer = System.Threading.Timer;
 
@@ -34,6 +35,7 @@ public sealed class ShaderAccelerationService : IDisposable
     private readonly Timer _sampleTimer;
 
     private bool _isEnabled = true;
+    private PerformanceMode _mode = PerformanceMode.Auto;
     private double _displayMaxFps = 60.0;
     private double _smoothedProcessGpuPercent;
     private double _smoothedSystemGpuPercent;
@@ -44,7 +46,7 @@ public sealed class ShaderAccelerationService : IDisposable
     private double _pausedModelFrameIntervalSeconds = 1.0 / 24.0;
     private double _effectScale = 1.0;
     private int _progressTimerIntervalMs = 45;
-    private int _backgroundParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
+    private int _backgroundParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 5);
     private int _samplePeriodMs = 1400;
     private volatile bool _isSystemOverloaded;
     private bool _isUiPaused;
@@ -56,6 +58,13 @@ public sealed class ShaderAccelerationService : IDisposable
     private int _consecutiveOverloadTicks;
     private string _lastPublishedSummary = string.Empty;
     private double _lastPublishedEffectScale = 1.0;
+
+    // Fixed ring buffer for zero-allocation frame-time diagnostics (protected by _frameRingLock).
+    private readonly object _frameRingLock = new();
+    private readonly double[] _frameDeltaMsRing = new double[240];
+    private int _frameRingWriteIndex;
+    private int _frameRingCount;
+    private long _totalRenderedFrames;
 
     public event EventHandler<bool>? TelemetryUpdated;
     public event EventHandler? SchedulingChanged;
@@ -79,6 +88,13 @@ public sealed class ShaderAccelerationService : IDisposable
     }
 
     public bool IsEnabled => Volatile.Read(ref _isEnabled);
+
+    public PerformanceMode Mode
+    {
+        get { lock (_syncLock) return _mode; }
+    }
+
+    public bool IsUiIdle => Volatile.Read(ref _isUiPaused);
 
     /// <summary>
     /// WPF graphics rendering tier (0 = Software, 1 = Partial HW, 2 = Full HW / PS 2.0+).
@@ -126,13 +142,115 @@ public sealed class ShaderAccelerationService : IDisposable
 
     public bool IsUserInteractionActive => Stopwatch.GetTimestamp() < Interlocked.Read(ref _interactionBoostUntilStamp);
 
+    public double GetActiveModelFrameIntervalSeconds(bool isPausedMotion)
+    {
+        if (isPausedMotion)
+            return PausedModelFrameIntervalSeconds;
+
+        // In PowerSaver, temporarily grant responsive cadence during short interactive bursts
+        // (wheel zoom, drag, scrub) while never exceeding native display refresh rate.
+        if (Mode == PerformanceMode.PowerSaver && IsEnabled && IsUserInteractionActive)
+        {
+            double boostFps = Math.Min(48.0, DisplayMaxFps);
+            return ComputeFrameIntervalSeconds(boostFps, DisplayMaxFps);
+        }
+
+        return MinFrameIntervalSeconds;
+    }
+
+    private void ResetFrameRingLocked()
+    {
+        lock (_frameRingLock)
+        {
+            _frameRingWriteIndex = 0;
+            _frameRingCount = 0;
+        }
+    }
+
+    public void RecordRenderedFrame(double deltaSeconds)
+    {
+        if (!double.IsFinite(deltaSeconds) || deltaSeconds <= 0.0 || deltaSeconds > 1.0)
+            return;
+
+        double ms = deltaSeconds * 1000.0;
+        lock (_frameRingLock)
+        {
+            _frameDeltaMsRing[_frameRingWriteIndex] = ms;
+            _frameRingWriteIndex = (_frameRingWriteIndex + 1) % _frameDeltaMsRing.Length;
+            if (_frameRingCount < _frameDeltaMsRing.Length)
+                _frameRingCount++;
+            _totalRenderedFrames++;
+        }
+    }
+
+    public PerformanceDiagnosticsSnapshot GetDiagnosticsSnapshot()
+    {
+        double[] copy;
+        long totalFrames;
+        lock (_frameRingLock)
+        {
+            copy = new double[_frameRingCount];
+            if (_frameRingCount > 0)
+            {
+                int start = _frameRingCount == _frameDeltaMsRing.Length ? _frameRingWriteIndex : 0;
+                for (int i = 0; i < _frameRingCount; i++)
+                {
+                    copy[i] = _frameDeltaMsRing[(start + i) % _frameDeltaMsRing.Length];
+                }
+            }
+            totalFrames = _totalRenderedFrames;
+        }
+
+        double avgMs = 0.0;
+        double p95Ms = 0.0;
+        double maxMs = 0.0;
+        double actualFps = 0.0;
+        if (copy.Length > 0)
+        {
+            Array.Sort(copy);
+            double sum = 0.0;
+            for (int i = 0; i < copy.Length; i++) sum += copy[i];
+            avgMs = sum / copy.Length;
+            int p95Idx = Math.Clamp((int)Math.Ceiling(copy.Length * 0.95) - 1, 0, copy.Length - 1);
+            p95Ms = copy[p95Idx];
+            maxMs = copy[^1];
+            if (avgMs > 0.01) actualFps = 1000.0 / avgMs;
+        }
+
+        using var proc = Process.GetCurrentProcess();
+        double wsMb = proc.WorkingSet64 / (1024.0 * 1024.0);
+        double privMb = proc.PrivateMemorySize64 / (1024.0 * 1024.0);
+
+        return new PerformanceDiagnosticsSnapshot(
+            IsEnabled,
+            Mode,
+            RenderTier,
+            IsHardwareShaderTierSupported,
+            DisplayMaxFps,
+            CurrentTargetFps,
+            actualFps,
+            avgMs,
+            p95Ms,
+            maxMs,
+            totalFrames,
+            CurrentSystemCpuPercent,
+            CurrentGpuPercent,
+            CurrentSystemGpuPercent,
+            EffectScale,
+            RecommendedBackgroundParallelism,
+            ProgressTimerIntervalMs,
+            IsUiIdle,
+            wsMb,
+            privMb);
+    }
+
     public int DesiredAnimationFrameRate
     {
         get
         {
             int maxFps = Math.Clamp((int)Math.Round(Volatile.Read(ref _displayMaxFps)), 60, HardMaxFps);
-            if (IsEnabled && !_isSystemOverloaded)
-                return maxFps;
+            if (IsUiIdle)
+                return Math.Min(15, maxFps);
 
             double fps = Volatile.Read(ref _currentTargetFps);
             return Math.Clamp((int)Math.Round(fps), 12, maxFps);
@@ -143,27 +261,44 @@ public sealed class ShaderAccelerationService : IDisposable
     {
         get
         {
+            var loc = LocalizationService.Instance;
             double sysCpu = CurrentSystemCpuPercent;
             double maxFps = DisplayMaxFps;
+            PerformanceMode mode = Mode;
+
             if (!IsEnabled)
             {
                 return _isSystemOverloaded
-                    ? $"纯 CPU 模式 · 系统 CPU {sysCpu:0}% · 节能 {CurrentTargetFps:0} FPS"
-                    : "已关闭 · 仅 CPU 渲染（不占用显卡）";
+                    ? loc.Format("StrShader_CpuBusy", sysCpu, CurrentTargetFps)
+                    : loc.GetString("StrShader_Off");
             }
 
             if (_isUiPaused)
-                return $"已启用（屏幕 {maxFps:0}Hz · 待机）";
+                return loc.Format("StrShader_Standby", maxFps);
 
             double procGpu = CurrentGpuPercent;
             double sysGpu = CurrentSystemGpuPercent;
             double fps = CurrentTargetFps;
-            string procGpuText = _isGpuTelemetryAvailable ? $"{procGpu:0.0}%" : "未知";
+            string procGpuText = _isGpuTelemetryAvailable ? $"{procGpu:0.0}%" : loc.GetString("StrCommon_Unknown");
+
+            if (!IsHardwareShaderTierSupported)
+            {
+                return loc.Format("StrShader_WeakDevice", RenderTier, fps, maxFps);
+            }
 
             if (_isSystemOverloaded)
-                return $"高负载调度 · CPU {sysCpu:0}% / GPU {sysGpu:0}% · {fps:0}/{maxFps:0} FPS";
+            {
+                return mode == PerformanceMode.PerformanceFirst
+                    ? loc.Format("StrShader_PerfGuard", sysCpu, fps, maxFps)
+                    : loc.Format("StrShader_HighLoad", sysCpu, sysGpu, fps, maxFps);
+            }
 
-            return $"硬件加速中 · 显卡 {procGpuText} · {fps:0}/{maxFps:0} FPS";
+            return mode switch
+            {
+                PerformanceMode.PerformanceFirst => loc.Format("StrShader_PerfActive", procGpuText, fps, maxFps),
+                PerformanceMode.PowerSaver => loc.Format("StrShader_PowerActive", procGpuText, fps, maxFps),
+                _ => loc.Format("StrShader_Active", procGpuText, fps, maxFps)
+            };
         }
     }
 
@@ -187,9 +322,16 @@ public sealed class ShaderAccelerationService : IDisposable
 
                 if (_isEnabled && !_isSystemOverloaded)
                 {
-                    _currentTargetFps = detectedHz;
+                    if (_mode == PerformanceMode.PowerSaver)
+                    {
+                        _currentTargetFps = Math.Min(30.0, detectedHz);
+                    }
+                    else
+                    {
+                        _currentTargetFps = detectedHz;
+                        Volatile.Write(ref _pausedModelFrameIntervalSeconds, 1.0 / ComputePausedMaxFps(detectedHz));
+                    }
                     Volatile.Write(ref _minFrameIntervalSeconds, ComputeFrameIntervalSeconds(_currentTargetFps, detectedHz));
-                    Volatile.Write(ref _pausedModelFrameIntervalSeconds, 1.0 / ComputePausedMaxFps(detectedHz));
                 }
                 else if (_currentTargetFps > detectedHz)
                 {
@@ -207,6 +349,13 @@ public sealed class ShaderAccelerationService : IDisposable
 
     public void Configure(bool enabled)
     {
+        PerformanceMode currentMode;
+        lock (_syncLock) currentMode = _mode;
+        Configure(enabled, currentMode);
+    }
+
+    public void Configure(bool enabled, PerformanceMode mode)
+    {
         bool modeChanged;
 
         lock (_syncLock)
@@ -214,31 +363,39 @@ public sealed class ShaderAccelerationService : IDisposable
             if (_disposed)
                 return;
 
+            PerformanceMode normalizedMode = Enum.IsDefined(mode) ? mode : PerformanceMode.Auto;
             double maxFps = _displayMaxFps;
-            modeChanged = _isEnabled != enabled;
+            modeChanged = _isEnabled != enabled || _mode != normalizedMode;
             _isEnabled = enabled;
+            _mode = normalizedMode;
+            _consecutiveOverloadTicks = 0;
 
             if (!enabled)
             {
                 _smoothedProcessGpuPercent = 0.0;
-                _currentTargetFps = _isSystemOverloaded ? 16.0 : 24.0;
+                double swFps = normalizedMode switch
+                {
+                    PerformanceMode.PowerSaver => 16.0,
+                    PerformanceMode.PerformanceFirst => Math.Min(30.0, maxFps),
+                    _ => 24.0
+                };
+                _currentTargetFps = _isSystemOverloaded ? Math.Min(16.0, swFps) : swFps;
                 Volatile.Write(ref _minFrameIntervalSeconds, 1.0 / _currentTargetFps);
                 Volatile.Write(ref _pausedModelFrameIntervalSeconds, 1.0 / 12.0);
                 Volatile.Write(ref _effectScale, 0.0);
-                Volatile.Write(ref _progressTimerIntervalMs, _isSystemOverloaded ? 110 : 60);
-                Volatile.Write(ref _backgroundParallelism, _isSystemOverloaded ? 1 : Math.Clamp(Environment.ProcessorCount / 2, 2, 3));
+                Volatile.Write(ref _progressTimerIntervalMs, normalizedMode == PerformanceMode.PowerSaver ? 95 : 60);
+                Volatile.Write(ref _backgroundParallelism, normalizedMode == PerformanceMode.PowerSaver ? 1 : Math.Clamp(Environment.ProcessorCount / 2, 2, 3));
                 _gpuSampler.Reset();
             }
             else if (modeChanged)
             {
-                _currentTargetFps = _isSystemOverloaded ? ComputeSystemCeilingFps(maxFps, 0.5) : maxFps;
-                Volatile.Write(ref _minFrameIntervalSeconds, ComputeFrameIntervalSeconds(_currentTargetFps, maxFps));
-                Volatile.Write(ref _pausedModelFrameIntervalSeconds, 1.0 / (_isSystemOverloaded ? 15.0 : ComputePausedMaxFps(maxFps)));
-                Volatile.Write(ref _effectScale, _isSystemOverloaded ? 0.45 : 1.0);
-                Volatile.Write(ref _progressTimerIntervalMs, _isSystemOverloaded ? 85 : 45);
-                Volatile.Write(ref _backgroundParallelism, _isSystemOverloaded ? 1 : Math.Clamp(Environment.ProcessorCount / 2, 2, 4));
-                _consecutiveOverloadTicks = 0;
+                ApplyInstantModeBudgetLocked(normalizedMode, maxFps);
                 _lastQueryRefreshTimestamp = 0;
+            }
+
+            if (modeChanged)
+            {
+                ResetFrameRingLocked();
             }
 
             UpdateScheduleTimerLocked();
@@ -246,6 +403,44 @@ public sealed class ShaderAccelerationService : IDisposable
 
         ApplyWpfRenderMode(enabled);
         PublishTelemetryIfChanged(force: true);
+    }
+
+    private void ApplyInstantModeBudgetLocked(PerformanceMode mode, double maxFps)
+    {
+        bool hwShaders = IsHardwareShaderTierSupported;
+        switch (mode)
+        {
+            case PerformanceMode.PerformanceFirst:
+                _currentTargetFps = maxFps;
+                Volatile.Write(ref _minFrameIntervalSeconds, ComputeFrameIntervalSeconds(maxFps, maxFps));
+                Volatile.Write(ref _pausedModelFrameIntervalSeconds, 1.0 / Math.Clamp(maxFps * 0.50, 30.0, maxFps));
+                Volatile.Write(ref _effectScale, hwShaders ? 1.0 : 0.55);
+                Volatile.Write(ref _progressTimerIntervalMs, 33);
+                Volatile.Write(ref _backgroundParallelism, Math.Clamp(Environment.ProcessorCount - 1, 2, 8));
+                _isSystemOverloaded = false;
+                break;
+
+            case PerformanceMode.PowerSaver:
+                bool ecoBoost = IsUserInteractionActive;
+                double ecoFps = ecoBoost ? Math.Min(48.0, maxFps) : Math.Min(30.0, maxFps);
+                _currentTargetFps = ecoFps;
+                Volatile.Write(ref _minFrameIntervalSeconds, ComputeFrameIntervalSeconds(ecoFps, maxFps));
+                Volatile.Write(ref _pausedModelFrameIntervalSeconds, 1.0 / (ecoBoost ? 24.0 : 15.0));
+                Volatile.Write(ref _effectScale, hwShaders ? (ecoBoost ? 0.65 : 0.50) : 0.0);
+                Volatile.Write(ref _progressTimerIntervalMs, ecoBoost ? 50 : 90);
+                Volatile.Write(ref _backgroundParallelism, Math.Clamp(Environment.ProcessorCount / 3, 1, 2));
+                _isSystemOverloaded = false;
+                break;
+
+            default:
+                _currentTargetFps = _isSystemOverloaded ? ComputeSystemCeilingFps(maxFps, 0.5) : maxFps;
+                Volatile.Write(ref _minFrameIntervalSeconds, ComputeFrameIntervalSeconds(_currentTargetFps, maxFps));
+                Volatile.Write(ref _pausedModelFrameIntervalSeconds, 1.0 / (_isSystemOverloaded ? 15.0 : ComputePausedMaxFps(maxFps)));
+                Volatile.Write(ref _effectScale, hwShaders ? (_isSystemOverloaded ? 0.45 : 1.0) : 0.55);
+                Volatile.Write(ref _progressTimerIntervalMs, _isSystemOverloaded ? 85 : 45);
+                Volatile.Write(ref _backgroundParallelism, _isSystemOverloaded ? 1 : Math.Clamp(Environment.ProcessorCount / 2, 2, 5));
+                break;
+        }
     }
 
     public void SetUiIdle(bool isIdle)
@@ -256,6 +451,32 @@ public sealed class ShaderAccelerationService : IDisposable
                 return;
 
             _isUiPaused = isIdle;
+            if (isIdle)
+            {
+                _currentTargetFps = 0.0;
+                Volatile.Write(ref _progressTimerIntervalMs, 900);
+            }
+            else
+            {
+                if (!_isEnabled)
+                {
+                    double swFps = _mode switch
+                    {
+                        PerformanceMode.PowerSaver => 16.0,
+                        PerformanceMode.PerformanceFirst => Math.Min(30.0, _displayMaxFps),
+                        _ => 24.0
+                    };
+                    _currentTargetFps = _isSystemOverloaded ? Math.Min(16.0, swFps) : swFps;
+                    Volatile.Write(ref _progressTimerIntervalMs, _mode == PerformanceMode.PowerSaver ? 95 : 60);
+                }
+                else
+                {
+                    ApplyInstantModeBudgetLocked(_mode, _displayMaxFps);
+                }
+
+                ResetFrameRingLocked();
+            }
+
             UpdateScheduleTimerLocked();
         }
 
@@ -268,8 +489,34 @@ public sealed class ShaderAccelerationService : IDisposable
     /// </summary>
     public void NotifyUserInteraction(int durationMs = 750)
     {
-        long until = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * (Math.Clamp(durationMs, 100, 3000) / 1000.0));
+        int clampedDuration = Math.Clamp(durationMs, 100, 3000);
+        long until = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * (clampedDuration / 1000.0));
         Interlocked.Exchange(ref _interactionBoostUntilStamp, until);
+
+        bool refreshBoost = false;
+        lock (_syncLock)
+        {
+            if (!_disposed && !_isUiPaused && _isEnabled && _mode == PerformanceMode.PowerSaver)
+            {
+                double boostFps = Math.Min(48.0, _displayMaxFps);
+                if (Math.Abs(_currentTargetFps - boostFps) > 0.5)
+                {
+                    UpdateBudgetLocked();
+                    refreshBoost = true;
+                }
+                // Schedule cooldown re-evaluation slightly after the interaction window expires.
+                int cooldownMs = clampedDuration + 80;
+                if (_samplePeriodMs == Timeout.Infinite || _samplePeriodMs > cooldownMs)
+                {
+                    _sampleTimer.Change(cooldownMs, _samplePeriodMs > 0 ? _samplePeriodMs : 2600);
+                }
+            }
+        }
+
+        if (refreshBoost)
+        {
+            PublishTelemetryIfChanged(force: false);
+        }
     }
 
     /// <summary>
@@ -288,14 +535,17 @@ public sealed class ShaderAccelerationService : IDisposable
                 return;
 
             _smoothedUiLagMs = (_smoothedUiLagMs * 0.6) + (Math.Min(lagMilliseconds, 500.0) * 0.4);
-            if (lagMilliseconds >= 65.0 && _currentTargetFps > 24.0)
+            // In PerformanceFirst mode, tolerate transient single-frame hitches and only shed under severe sustained stall.
+            double triggerLagMs = _mode == PerformanceMode.PerformanceFirst ? 115.0 : 65.0;
+            if (lagMilliseconds >= triggerLagMs && _currentTargetFps > 24.0)
             {
-                double step = Math.Max(12.0, _currentTargetFps * 0.25);
-                _currentTargetFps = Math.Max(20.0, _currentTargetFps - step);
+                double step = Math.Max(12.0, _currentTargetFps * (_mode == PerformanceMode.PerformanceFirst ? 0.15 : 0.25));
+                double floorFps = _mode == PerformanceMode.PerformanceFirst ? Math.Max(30.0, _displayMaxFps * 0.5) : 20.0;
+                _currentTargetFps = Math.Max(floorFps, _currentTargetFps - step);
                 Volatile.Write(ref _minFrameIntervalSeconds, ComputeFrameIntervalSeconds(_currentTargetFps, _displayMaxFps));
                 Volatile.Write(ref _pausedModelFrameIntervalSeconds, 1.0 / 15.0);
-                Volatile.Write(ref _progressTimerIntervalMs, 95);
-                Volatile.Write(ref _backgroundParallelism, 1);
+                Volatile.Write(ref _progressTimerIntervalMs, _mode == PerformanceMode.PerformanceFirst ? 60 : 95);
+                Volatile.Write(ref _backgroundParallelism, _mode == PerformanceMode.PerformanceFirst ? 2 : 1);
                 _isSystemOverloaded = true;
                 emergencyThrottle = true;
             }
@@ -342,7 +592,7 @@ public sealed class ShaderAccelerationService : IDisposable
             return;
         }
 
-        int periodMs = !_isEnabled || _isSystemOverloaded ? 2400 : 1400;
+        int periodMs = !_isEnabled || _isSystemOverloaded || _mode == PerformanceMode.PowerSaver ? 2600 : 1400;
         if (periodMs != _samplePeriodMs)
         {
             _samplePeriodMs = periodMs;
@@ -473,8 +723,9 @@ public sealed class ShaderAccelerationService : IDisposable
 
         // Exponentially decay transient UI lag each cycle when dispatcher recovers.
         _smoothedUiLagMs *= 0.65;
+        bool hwShaders = IsHardwareShaderTierSupported;
 
-        // Detect external/system pressure: high PC CPU, saturated PC 3D GPU, or noticeable WPF dispatch delay.
+        // Detect external/system pressure cleanly.
         double systemPressure = Math.Max(
             Math.Max(
                 sysCpu >= 72.0 ? (sysCpu - 70.0) / 30.0 : 0.0,
@@ -482,26 +733,81 @@ public sealed class ShaderAccelerationService : IDisposable
             uiLag >= 38.0 ? Math.Min(1.2, (uiLag - 32.0) / 60.0) : 0.0);
 
         bool systemBusy = systemPressure > 0.08;
-        _isSystemOverloaded = systemBusy;
 
         if (!_isEnabled)
         {
+            _isSystemOverloaded = systemBusy;
+            double baseSwFps = _mode switch
+            {
+                PerformanceMode.PowerSaver => 16.0,
+                PerformanceMode.PerformanceFirst => Math.Min(30.0, _displayMaxFps),
+                _ => 24.0
+            };
             double swFps = systemPressure switch
             {
-                >= 0.70 => 14.0,
-                >= 0.25 => 18.0,
-                _ => 24.0
+                >= 0.70 => Math.Min(14.0, baseSwFps),
+                >= 0.25 => Math.Min(18.0, baseSwFps),
+                _ => baseSwFps
             };
             _currentTargetFps = swFps;
             Volatile.Write(ref _minFrameIntervalSeconds, 1.0 / swFps);
             Volatile.Write(ref _pausedModelFrameIntervalSeconds, 1.0 / Math.Min(14.0, swFps));
             Volatile.Write(ref _effectScale, 0.0);
-            Volatile.Write(ref _progressTimerIntervalMs, systemBusy ? 110 : 60);
-            Volatile.Write(ref _backgroundParallelism, systemBusy ? 1 : Math.Clamp(Environment.ProcessorCount / 2, 2, 3));
+            Volatile.Write(ref _progressTimerIntervalMs, _mode == PerformanceMode.PowerSaver || systemBusy ? 110 : 60);
+            Volatile.Write(ref _backgroundParallelism, _mode == PerformanceMode.PowerSaver || systemBusy ? 1 : Math.Clamp(Environment.ProcessorCount / 2, 2, 3));
             return;
         }
 
         double maxFps = _displayMaxFps;
+
+        if (_mode == PerformanceMode.PowerSaver)
+        {
+            _isSystemOverloaded = systemPressure >= 0.65;
+            bool ecoBoost = !_isSystemOverloaded && IsUserInteractionActive;
+            double ecoFps = _isSystemOverloaded
+                ? Math.Min(20.0, maxFps)
+                : (ecoBoost ? Math.Min(48.0, maxFps) : Math.Min(30.0, maxFps));
+            _currentTargetFps = ecoFps;
+            Volatile.Write(ref _minFrameIntervalSeconds, ComputeFrameIntervalSeconds(ecoFps, maxFps));
+            Volatile.Write(ref _pausedModelFrameIntervalSeconds, 1.0 / (ecoBoost ? 24.0 : 15.0));
+            Volatile.Write(ref _effectScale, hwShaders ? (_isSystemOverloaded ? 0.30 : (ecoBoost ? 0.65 : 0.50)) : 0.0);
+            Volatile.Write(ref _progressTimerIntervalMs, _isSystemOverloaded ? 120 : (ecoBoost ? 50 : 90));
+            Volatile.Write(ref _backgroundParallelism, _isSystemOverloaded ? 1 : Math.Clamp(Environment.ProcessorCount / 3, 1, 2));
+            return;
+        }
+
+        if (_mode == PerformanceMode.PerformanceFirst)
+        {
+            // Only intervene if severe sustained contention threatens audio stability or responsiveness.
+            bool severeSustained = sysCpu >= 90.0 && uiLag >= 85.0;
+            if (severeSustained)
+                _consecutiveOverloadTicks++;
+            else
+                _consecutiveOverloadTicks = 0;
+
+            _isSystemOverloaded = _consecutiveOverloadTicks >= 2;
+            double targetPerfFps = _isSystemOverloaded
+                ? Math.Min(maxFps, Math.Max(36.0, maxFps * 0.65))
+                : maxFps;
+
+            double curFps = Math.Min(_currentTargetFps, maxFps);
+            double nextFps = _isSystemOverloaded
+                ? Math.Max(targetPerfFps, curFps - Math.Max(8.0, (curFps - targetPerfFps) * 0.5))
+                : Math.Min(maxFps, curFps + Math.Max(15.0, (maxFps - curFps) * 0.6));
+
+            _currentTargetFps = nextFps;
+            Volatile.Write(ref _minFrameIntervalSeconds, ComputeFrameIntervalSeconds(nextFps, maxFps));
+            Volatile.Write(ref _pausedModelFrameIntervalSeconds, 1.0 / Math.Clamp(nextFps * 0.50, 24.0, maxFps));
+
+            double perfEffectCap = hwShaders ? 1.0 : 0.55;
+            Volatile.Write(ref _effectScale, _isSystemOverloaded ? perfEffectCap * 0.65 : perfEffectCap);
+            Volatile.Write(ref _progressTimerIntervalMs, _isSystemOverloaded ? 55 : 33);
+            Volatile.Write(ref _backgroundParallelism, sysCpu >= 88.0 ? 2 : Math.Clamp(Environment.ProcessorCount - 1, 2, 8));
+            return;
+        }
+
+        // PerformanceMode.Auto: full refresh rate when idle/headroom exists, graceful scaling under load.
+        _isSystemOverloaded = systemBusy;
         double fps = Math.Min(_currentTargetFps, maxFps);
         double systemCeilingFps = ComputeSystemCeilingFps(maxFps, systemPressure);
 
@@ -517,7 +823,8 @@ public sealed class ShaderAccelerationService : IDisposable
                 fps = Math.Min(systemCeilingFps, fps + Math.Max(4.0, (systemCeilingFps - fps) * 0.25));
             }
 
-            double targetEffect = systemPressure >= 0.60 ? 0.0 : 0.45;
+            double autoCap = hwShaders ? 1.0 : 0.55;
+            double targetEffect = systemPressure >= 0.60 ? 0.0 : (0.50 * autoCap);
             Volatile.Write(ref _effectScale, targetEffect);
         }
         else
@@ -529,10 +836,14 @@ public sealed class ShaderAccelerationService : IDisposable
                 fps = Math.Min(maxFps, fps + recoverStep);
             }
 
+            double autoCap = hwShaders ? 1.0 : 0.55;
             double curEffect = Volatile.Read(ref _effectScale);
-            if (curEffect < 1.0)
+            if (Math.Abs(curEffect - autoCap) > 0.01)
             {
-                Volatile.Write(ref _effectScale, Math.Min(1.0, curEffect + 0.30));
+                double nextEffect = curEffect < autoCap
+                    ? Math.Min(autoCap, curEffect + 0.30)
+                    : autoCap;
+                Volatile.Write(ref _effectScale, nextEffect);
             }
         }
 
@@ -556,7 +867,7 @@ public sealed class ShaderAccelerationService : IDisposable
         {
             >= 78.0 => 1,
             >= 55.0 => 2,
-            _ => Math.Clamp(Environment.ProcessorCount / 2, 2, 4)
+            _ => Math.Clamp(Environment.ProcessorCount / 2, 2, 5)
         };
         Volatile.Write(ref _backgroundParallelism, bgParallelism);
     }
@@ -641,10 +952,11 @@ public sealed class ShaderAccelerationService : IDisposable
         double clampedTarget = Math.Clamp(targetFps, 8.0, HardMaxFps);
         if (clampedTarget >= displayMaxFps - 0.5)
         {
-            // Slight headroom (~12%) prevents tiny vsync delivery jitter from halving native high-Hz cadence.
-            return 0.88 / Math.Clamp(displayMaxFps, 60.0, HardMaxFps);
+            // CompositionTarget.Rendering is already DWM-synced to displayMaxFps; keep only a ~0.55-frame
+            // debounce to filter same-frame layout double-ticks without dropping early vsync deliveries.
+            return 0.55 / Math.Clamp(displayMaxFps, 60.0, HardMaxFps);
         }
-        return 1.0 / clampedTarget;
+        return 0.90 / clampedTarget;
     }
 
     private static double ComputeSystemCeilingFps(double displayMaxFps, double systemPressure)
@@ -1029,3 +1341,25 @@ public sealed class ShaderAccelerationService : IDisposable
             IntPtr itemBuffer);
     }
 }
+
+public sealed record PerformanceDiagnosticsSnapshot(
+    bool IsShaderEnabled,
+    PerformanceMode Mode,
+    int RenderTier,
+    bool IsHardwareShaderSupported,
+    double DisplayMaxFps,
+    double TargetFps,
+    double MeasuredRenderFps,
+    double AvgFrameTimeMs,
+    double P95FrameTimeMs,
+    double MaxFrameTimeMs,
+    long TotalRenderedFrames,
+    double SystemCpuPercent,
+    double ProcessGpuPercent,
+    double SystemGpuPercent,
+    double EffectScale,
+    int BackgroundParallelism,
+    int ProgressTimerIntervalMs,
+    bool IsUiIdle,
+    double WorkingSetMb,
+    double PrivateMemoryMb);

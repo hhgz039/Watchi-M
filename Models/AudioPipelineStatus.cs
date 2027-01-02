@@ -16,14 +16,17 @@ public sealed class AudioPipelineStatus
     {
         get
         {
+            var loc = Services.LocalizationService.Instance;
             if (SampleRate <= 0)
             {
-                return IsExclusive ? "待机 · WASAPI 独占" : "待机 · WASAPI 共享";
+                return IsExclusive
+                    ? loc.GetString("StrAudio_StandbyExclusive")
+                    : loc.GetString("StrAudio_StandbyShared");
             }
 
             string khz = (SampleRate / 1000.0).ToString("0.#");
-            string bits = BitsPerSample > 0 ? $"{BitsPerSample}-bit" : "未知位深";
-            string mode = IsExclusive ? "WASAPI 独占" : "WASAPI 共享";
+            string bits = BitsPerSample > 0 ? $"{BitsPerSample}-bit" : loc.GetString("StrAudio_UnknownBits");
+            string mode = IsExclusive ? loc.GetString("StrAudio_ModeExclusive") : loc.GetString("StrAudio_ModeShared");
             return $"{Format} · {khz}kHz / {bits} · {mode}";
         }
     }

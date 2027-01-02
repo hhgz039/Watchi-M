@@ -1,0 +1,465 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Common -->
+    <sys:String x:Key="StrCommon_Close">閉じる</sys:String>
+    <sys:String x:Key="StrCommon_CloseEsc">閉じる (Esc)</sys:String>
+    <sys:String x:Key="StrCommon_Collapse">折りたたむ</sys:String>
+    <sys:String x:Key="StrCommon_CollapseSettingsEsc">設定を閉じる (Esc)</sys:String>
+    <sys:String x:Key="StrCommon_Cancel">キャンセル</sys:String>
+    <sys:String x:Key="StrCommon_Save">保存</sys:String>
+    <sys:String x:Key="StrCommon_Create">作成</sys:String>
+    <sys:String x:Key="StrCommon_Reset">リセット</sys:String>
+    <sys:String x:Key="StrCommon_Refresh">更新</sys:String>
+    <sys:String x:Key="StrCommon_RestoreDefault">初期値に戻す</sys:String>
+    <sys:String x:Key="StrCommon_Minimize">最小化</sys:String>
+    <sys:String x:Key="StrCommon_MaximizeRestore">最大化 / 元に戻す</sys:String>
+    <sys:String x:Key="StrCommon_Exit">終了</sys:String>
+    <sys:String x:Key="StrCommon_ExitApp">Watchi M を終了</sys:String>
+    <sys:String x:Key="StrCommon_Back">戻る</sys:String>
+    <sys:String x:Key="StrCommon_UnknownError">不明なエラー</sys:String>
+    <sys:String x:Key="StrCommon_Unknown">不明</sys:String>
+    <sys:String x:Key="StrCommon_UnknownArtist">不明なアーティスト</sys:String>
+    <sys:String x:Key="StrCommon_UnknownAlbum">不明なアルバム</sys:String>
+    <sys:String x:Key="StrCommon_SystemDefault">システム既定</sys:String>
+    <sys:String x:Key="StrCommon_UntitledPlaylist">無題のプレイリスト</sys:String>
+    <sys:String x:Key="StrCommon_UntitledPreset">無題のプリセット</sys:String>
+    <sys:String x:Key="StrCommon_NoCustomPlaylist">（プレイリストなし）</sys:String>
+    <sys:String x:Key="StrCommon_NewPlaylistEllipsis">+ 新規プレイリスト...</sys:String>
+    <sys:String x:Key="StrCommon_PlaylistCountItem">{0}（{1} 曲）</sys:String>
+    <sys:String x:Key="StrCommon_SongCountShort">{0} 曲</sys:String>
+    <sys:String x:Key="StrCommon_ArtistSongCount">{0} · {1} 曲</sys:String>
+    <sys:String x:Key="StrCommon_TotalSongs">全 {0} 曲</sys:String>
+    <sys:String x:Key="StrCommon_TotalAlbums">全 {0} アルバム</sys:String>
+    <sys:String x:Key="StrCommon_SelectedCount">{0} 曲選択</sys:String>
+
+    <!-- Language & Theme -->
+    <sys:String x:Key="StrLang_Title">表示言語</sys:String>
+    <sys:String x:Key="StrLang_Desc">再起動せずに表示言語をすぐ切り替えられます</sys:String>
+    <sys:String x:Key="StrTheme_Light">雲璃</sys:String>
+    <sys:String x:Key="StrTheme_Dark">墨璃</sys:String>
+    <sys:String x:Key="StrTheme_ToggleMenu">雲璃 / 墨璃 テーマ切替</sys:String>
+    <sys:String x:Key="StrTheme_ToggleTip">ライト（雲璃）/ ダーク（墨璃）テーマを切替</sys:String>
+    <sys:String x:Key="StrTheme_LabelFmt">テーマ：{0}</sys:String>
+
+    <!-- Crash & Warnings -->
+    <sys:String x:Key="StrApp_CrashTitle">Watchi M エラー</sys:String>
+    <sys:String x:Key="StrApp_CrashBody">予期しないエラーが発生しましたが、クラッシュを防ぐため安全に処理しました。&#10;エラー：{0}&#10;&#10;詳細は %LocalAppData%\WatchiM\crash.log に保存されています。</sys:String>
+    <sys:String x:Key="StrApp_AudioAlertTitle">Watchi M オーディオ通知</sys:String>
+    <sys:String x:Key="StrApp_Tooltip">Watchi M - デスクトップ常駐音楽プレーヤー</sys:String>
+    <sys:String x:Key="StrSettings_MissingBackupRestored">設定ファイルが見つからないため、バックアップから復元しました。</sys:String>
+    <sys:String x:Key="StrSettings_CorruptBackupRestored">設定ファイルが破損していたため（バックアップ保持）、前回正常な状態から復元しました。</sys:String>
+    <sys:String x:Key="StrSettings_CorruptReset">設定ファイルが破損していたため（旧ファイル保持）、初期設定に戻しました。</sys:String>
+    <sys:String x:Key="StrLibSvc_MissingBackupRestored">ライブラリ索引が見つからないため、バックアップから復元しました。</sys:String>
+    <sys:String x:Key="StrLibSvc_CorruptBackupRestored">ライブラリ索引が破損していたため（旧ファイル保持）、バックアップから復元しました。</sys:String>
+    <sys:String x:Key="StrLibSvc_CorruptReset">ライブラリ索引が破損していたため（旧ファイル保持）、空のライブラリに初期化しました。</sys:String>
+    <sys:String x:Key="StrModel_NotFound">モデルファイル {0} が見つかりません。Assets\{0} が本体と同じフォルダにあることを確認してください。</sys:String>
+
+    <!-- File Dialogs -->
+    <sys:String x:Key="StrDlg_PickAudioTitle">音声ファイルを選択</sys:String>
+    <sys:String x:Key="StrDlg_AudioFilter">音声ファイル (*.mp3;*.flac;*.wav;*.ogg;*.opus;*.m4a;*.aac;*.wma;*.aiff;*.aif)|*.mp3;*.flac;*.wav;*.ogg;*.opus;*.m4a;*.aac;*.wma;*.aiff;*.aif|すべてのファイル (*.*)|*.*</sys:String>
+    <sys:String x:Key="StrDlg_PickMusicFolder">音楽フォルダを選択</sys:String>
+    <sys:String x:Key="StrDlg_PickLrcTitle">歌詞ファイルを選択</sys:String>
+    <sys:String x:Key="StrDlg_LrcFilter">歌詞ファイル (*.lrc;*.txt)|*.lrc;*.txt|すべてのファイル (*.*)|*.*</sys:String>
+
+    <!-- Tray Menu -->
+    <sys:String x:Key="StrTray_ToggleWindow">表示 / 非表示</sys:String>
+    <sys:String x:Key="StrTray_OpenFiles">ファイルを開く...</sys:String>
+    <sys:String x:Key="StrTray_OpenFolder">フォルダを開く...</sys:String>
+    <sys:String x:Key="StrTray_OpenPanel">キューと音質パネル</sys:String>
+    <sys:String x:Key="StrTray_Topmost">常に手前に表示</sys:String>
+    <sys:String x:Key="StrTray_Minimize">トレイに最小化</sys:String>
+    <sys:String x:Key="StrTray_Exit">Watchi M を終了</sys:String>
+
+    <!-- Main Player Window -->
+    <sys:String x:Key="StrPlayer_MenuOpenLibrary">ライブラリを開く</sys:String>
+    <sys:String x:Key="StrPlayer_MenuSettings">音質と設定</sys:String>
+    <sys:String x:Key="StrPlayer_MenuOpenFiles">音声ファイルを開く...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuOpenFolder">音楽フォルダを開く...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuLoadLrc">.lrc 歌詞を読み込む...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuTopmost">常に手前に表示</sys:String>
+    <sys:String x:Key="StrPlayer_MenuModelDaFeiYu">3D モデル：大肥魚</sys:String>
+    <sys:String x:Key="StrPlayer_MenuModelMiku">3D モデル：miku</sys:String>
+    <sys:String x:Key="StrPlayer_MenuHideVinyl">レコードを隠す</sys:String>
+    <sys:String x:Key="StrPlayer_MenuHideLyrics">歌詞を隠す</sys:String>
+    <sys:String x:Key="StrPlayer_MenuMinimizeToTray">トレイに最小化</sys:String>
+    <sys:String x:Key="StrPlayer_TipToggleScale">拡大 1.35× / 元に戻す</sys:String>
+    <sys:String x:Key="StrPlayer_TipVinyl">クリックでライブラリ · ドラッグで移動 · ホイールで拡大縮小</sys:String>
+    <sys:String x:Key="StrPlayer_TipModel">クリックでライブラリ · ドラッグで移動 · ホイールで拡大縮小</sys:String>
+    <sys:String x:Key="StrPlayer_TipPrev">前の曲</sys:String>
+    <sys:String x:Key="StrPlayer_TipPlayPause">再生 / 一時停止</sys:String>
+    <sys:String x:Key="StrPlayer_TipNext">次の曲</sys:String>
+    <sys:String x:Key="StrPlayer_TipEqSettings">音質と出力設定</sys:String>
+    <sys:String x:Key="StrPlayer_TipVolume">音量</sys:String>
+    <sys:String x:Key="StrPlayer_TipMute">ミュート</sys:String>
+    <sys:String x:Key="StrPlayer_DefaultLyric">音楽ファイルやフォルダをドロップして再生</sys:String>
+    <sys:String x:Key="StrPlayer_NoLyric">歌詞なし（.lrc ファイルをドロップ可能）</sys:String>
+
+    <!-- Playback Modes -->
+    <sys:String x:Key="StrMode_ListLoop">リストループ</sys:String>
+    <sys:String x:Key="StrMode_SingleLoop">1 曲リピート</sys:String>
+    <sys:String x:Key="StrMode_Sequential">順次再生</sys:String>
+    <sys:String x:Key="StrMode_Shuffle">シャッフル</sys:String>
+
+    <!-- Audio Engine & Status -->
+    <sys:String x:Key="StrAudio_StandbyExclusive">待機 · WASAPI 排他</sys:String>
+    <sys:String x:Key="StrAudio_StandbyShared">待機 · WASAPI 共有</sys:String>
+    <sys:String x:Key="StrAudio_SwitchingExclusive">切替中 · WASAPI 排他...</sys:String>
+    <sys:String x:Key="StrAudio_SwitchingShared">切替中 · WASAPI 共有...</sys:String>
+    <sys:String x:Key="StrAudio_ModeExclusive">WASAPI 排他</sys:String>
+    <sys:String x:Key="StrAudio_ModeShared">WASAPI 共有</sys:String>
+    <sys:String x:Key="StrAudio_UnknownBits">ビット深度不明</sys:String>
+    <sys:String x:Key="StrAudio_OpenFailed">音声を開けないか再生できません：{0}</sys:String>
+    <sys:String x:Key="StrAudio_ReleaseTimeoutFallback">オーディオドライバの解放がタイムアウトしたため、WASAPI 共有モードに自動切替しました。</sys:String>
+    <sys:String x:Key="StrAudio_NoDevice">利用可能なオーディオ出力デバイスが見つかりません。</sys:String>
+    <sys:String x:Key="StrAudio_SwitchFailed">出力デバイスの切替に失敗しました：{0}</sys:String>
+    <sys:String x:Key="StrAudio_ExclusiveFallback">WASAPI 排他モードの初期化に失敗したため（使用中または非対応形式）、共有モードへ戻しました。</sys:String>
+    <sys:String x:Key="StrAudio_DeviceDisconnected">出力デバイスが切断されたため、システム既定デバイスに切り替えました。</sys:String>
+    <sys:String x:Key="StrAudio_PlaybackInterrupted">再生が中断されました：{0}</sys:String>
+    <sys:String x:Key="StrAudio_DeviceUnplugged">オーディオデバイスが抜かれたため、既定の出力デバイスに切り替えました。</sys:String>
+    <sys:String x:Key="StrAudio_DefaultSwitched">システムの既定出力デバイスが変更されたため、自動で切り替えました。</sys:String>
+    <sys:String x:Key="StrAudio_DeviceWithDefault">{0}（システム既定）</sys:String>
+
+    <!-- MainViewModel Notifications -->
+    <sys:String x:Key="StrMsg_RestorePlaylistFailed">前回のプレイリスト復元に失敗しました：{0}</sys:String>
+    <sys:String x:Key="StrMsg_OpImportAudio">音声取り込み</sys:String>
+    <sys:String x:Key="StrMsg_OpLoadLrc">歌詞読み込み</sys:String>
+    <sys:String x:Key="StrMsg_OpFailed">{0}に失敗しました：{1}</sys:String>
+    <sys:String x:Key="StrMsg_FileMissing">ファイルが見つかりません：{0}</sys:String>
+    <sys:String x:Key="StrMsg_PlayFailed">再生に失敗しました：{0}</sys:String>
+    <sys:String x:Key="StrMsg_SwitchTrackFailed">曲の切替に失敗しました：{0}</sys:String>
+    <sys:String x:Key="StrMsg_FileMissingOrUnsupported">ファイルが存在しないか非対応の形式です：{0}</sys:String>
+    <sys:String x:Key="StrMsg_NowPlaying">再生中：{0}</sys:String>
+    <sys:String x:Key="StrMsg_NextWillPlay">次に再生：{0}</sys:String>
+    <sys:String x:Key="StrMsg_SeekFailed">シークに失敗しました：{0}</sys:String>
+    <sys:String x:Key="StrMsg_ControlFailed">再生操作に失敗しました：{0}</sys:String>
+    <sys:String x:Key="StrMsg_TrackStateFailed">再生状態の更新に失敗しました：{0}</sys:String>
+    <sys:String x:Key="StrMsg_QueueInsertFailed">キューへの追加に失敗しました：{0}</sys:String>
+
+    <!-- Equalizer Built-in Presets -->
+    <sys:String x:Key="StrEq_Original">オリジナル</sys:String>
+    <sys:String x:Key="StrEq_Bass">重低音</sys:String>
+    <sys:String x:Key="StrEq_Vocal">ボーカル</sys:String>
+    <sys:String x:Key="StrEq_Clear">クリア</sys:String>
+    <sys:String x:Key="StrEq_Cinema">シネマ</sys:String>
+    <sys:String x:Key="StrEq_CustomFmt">カスタム{0}</sys:String>
+    <sys:String x:Key="StrEq_CustomSuffix">{0} (カスタム)</sys:String>
+    <sys:String x:Key="StrEq_Title">10 バンド EQ</sys:String>
+    <sys:String x:Key="StrEq_CurrentFmt">現在：{0}</sys:String>
+    <sys:String x:Key="StrEq_SavePreset">+ プリセット保存</sys:String>
+    <sys:String x:Key="StrEq_DeletePreset">プリセットを削除</sys:String>
+
+    <!-- Library Sort & Navigation -->
+    <sys:String x:Key="StrSort_AddedDate">追加日</sys:String>
+    <sys:String x:Key="StrSort_Duration">長さ</sys:String>
+    <sys:String x:Key="StrSort_FileSize">サイズ</sys:String>
+    <sys:String x:Key="StrLib_Title">ライブラリ</sys:String>
+    <sys:String x:Key="StrLib_MyPlaylists">マイプレイリスト</sys:String>
+    <sys:String x:Key="StrLib_TabAll">すべて</sys:String>
+    <sys:String x:Key="StrLib_TabPlaylists">プレイリスト</sys:String>
+    <sys:String x:Key="StrLib_TabArtists">アーティスト</sys:String>
+    <sys:String x:Key="StrLib_TabAlbums">アルバム</sys:String>
+    <sys:String x:Key="StrLib_BackTip">プレーヤー画面に戻る</sys:String>
+    <sys:String x:Key="StrLib_SearchPlaceholder">曲名 / アーティスト / アルバムを検索</sys:String>
+    <sys:String x:Key="StrLib_Settings">設定</sys:String>
+    <sys:String x:Key="StrLib_SettingsTip">音質と設定</sys:String>
+    <sys:String x:Key="StrLib_AddFolder">+ フォルダ追加</sys:String>
+    <sys:String x:Key="StrLib_RefreshTip">音楽フォルダを再スキャン</sys:String>
+    <sys:String x:Key="StrLib_PinTip">ウィンドウを常に手前に表示</sys:String>
+    <sys:String x:Key="StrLib_AllAlbums">← すべてのアルバム</sys:String>
+    <sys:String x:Key="StrLib_PlayAlbum">アルバム再生</sys:String>
+    <sys:String x:Key="StrLib_SortTip">並び替え</sys:String>
+    <sys:String x:Key="StrLib_SortOrderTip">昇順 / 降順を切替</sys:String>
+    <sys:String x:Key="StrLib_ColSong">曲名</sys:String>
+    <sys:String x:Key="StrLib_ColArtistAlbum">アーティスト / アルバム</sys:String>
+    <sys:String x:Key="StrLib_ColSongArtist">曲名 / アーティスト</sys:String>
+    <sys:String x:Key="StrLib_ColDuration">時間</sys:String>
+    <sys:String x:Key="StrLib_EmptyTitle">まだ曲がありません</sys:String>
+    <sys:String x:Key="StrLib_EmptyDesc">音楽フォルダを選ぶと、曲名・アーティスト・ジャケットを自動で整理します</sys:String>
+    <sys:String x:Key="StrLib_ChooseMusicFolder">音楽フォルダを選択</sys:String>
+    <sys:String x:Key="StrLib_LocateCurrentTip">再生中の曲へスクロール</sys:String>
+
+    <!-- Library Menus & Multi-Select -->
+    <sys:String x:Key="StrMenu_PlayNow">今すぐ再生</sys:String>
+    <sys:String x:Key="StrMenu_PlayNext">次に再生</sys:String>
+    <sys:String x:Key="StrMenu_AddToPlaylist">プレイリストに追加</sys:String>
+    <sys:String x:Key="StrMenu_MultiSelect">複数選択</sys:String>
+    <sys:String x:Key="StrMenu_ExitMultiSelect">複数選択を終了</sys:String>
+    <sys:String x:Key="StrMenu_DeleteSong">曲を削除</sys:String>
+    <sys:String x:Key="StrMenu_RemoveFromPlaylist">プレイリストから削除</sys:String>
+    <sys:String x:Key="StrMenu_RemoveFromList">リストから削除</sys:String>
+    <sys:String x:Key="StrMenu_DeletePlaylist">プレイリストを削除</sys:String>
+    <sys:String x:Key="StrMenu_DeleteBatchFmt">{0}（{1} 曲）</sys:String>
+    <sys:String x:Key="StrLib_RemoveFromPlaylistTip">選択した曲をこのプレイリストから外します</sys:String>
+    <sys:String x:Key="StrLib_DeleteFromLibTip">選択した曲をライブラリから削除（ローカルファイルは残ります）</sys:String>
+    <sys:String x:Key="StrLib_SelectAll">すべて選択</sys:String>
+    <sys:String x:Key="StrLib_DeselectAll">選択解除</sys:String>
+    <sys:String x:Key="StrLib_AddToPlaylistDrop">プレイリストへ ▾</sys:String>
+    <sys:String x:Key="StrLib_CancelMultiSelect">選択終了</sys:String>
+    <sys:String x:Key="StrLib_CancelMultiSelectTip">複数選択を終了してクリア</sys:String>
+
+    <!-- Playlists & Song Picker -->
+    <sys:String x:Key="StrPl_AddAllToQueue">キューに追加</sys:String>
+    <sys:String x:Key="StrPl_AddAllToQueueTip">このプレイリストの全曲を再生キューへ追加</sys:String>
+    <sys:String x:Key="StrPl_AddSongs">+ 曲を追加</sys:String>
+    <sys:String x:Key="StrPl_AddSongsTip">ライブラリから選んで追加</sys:String>
+    <sys:String x:Key="StrPl_NewPlaylist">+ 新規作成</sys:String>
+    <sys:String x:Key="StrPl_PickerTitleFmt">「{0}」に曲を追加</sys:String>
+    <sys:String x:Key="StrPl_PickerTitleDefault">プレイリストに曲を追加</sys:String>
+    <sys:String x:Key="StrPl_PickerConfirmFmt">追加 ({0})</sys:String>
+    <sys:String x:Key="StrPl_PickerConfirm">追加する</sys:String>
+    <sys:String x:Key="StrPl_HideAdded">追加済みを隠す</sys:String>
+    <sys:String x:Key="StrPl_AlreadyAdded">追加済み</sys:String>
+    <sys:String x:Key="StrPl_NoMatch">一致する曲が見つかりません</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsTitle">このプレイリストは空です</sys:String>
+    <sys:String x:Key="StrPl_EmptyListTitle">プレイリストがありません</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsDesc">ライブラリから曲を選んで追加できます</sys:String>
+    <sys:String x:Key="StrPl_EmptyListDesc">まずプレイリストを作成して、好きな曲を追加しましょう</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsAction">+ ライブラリから追加</sys:String>
+    <sys:String x:Key="StrLib_InitFailed">ライブラリの初期化に失敗しました：{0}</sys:String>
+    <sys:String x:Key="StrLib_Scanning">音楽フォルダをスキャン中...</sys:String>
+    <sys:String x:Key="StrLib_ScanningCount">カバーと曲情報を読み込み中... {0} 曲</sys:String>
+    <sys:String x:Key="StrLib_RemovedFromPl">「{0}」から {1} 曲削除しました</sys:String>
+    <sys:String x:Key="StrLib_RemovedFromLib">ライブラリから {0} 曲削除しました</sys:String>
+    <sys:String x:Key="StrLib_AddedToPl">「{0}」に {1} 曲追加しました</sys:String>
+    <sys:String x:Key="StrLib_AllAlreadyInPl">選択した曲はすでに「{0}」に含まれています</sys:String>
+    <sys:String x:Key="StrLib_PlEmptyMsg">プレイリスト「{0}」に曲がありません</sys:String>
+    <sys:String x:Key="StrLib_PlNoPlayableMsg">「{0}」に再生可能な曲がありません</sys:String>
+    <sys:String x:Key="StrLib_PlPlayingMsg">プレイリスト「{0}」を再生中（{1} 曲）</sys:String>
+    <sys:String x:Key="StrLib_PlQueuedMsg">「{0}」から {1} 曲をキューに追加しました</sys:String>
+    <sys:String x:Key="StrLib_PlAllQueuedMsg">「{0}」の曲はすべてキューに入っています</sys:String>
+    <sys:String x:Key="StrLib_EmptyPromptImport">ライブラリが空です。右上の「+ フォルダ追加」から音楽を取り込んでください</sys:String>
+
+    <!-- Panel Window -->
+    <sys:String x:Key="StrPanel_WindowTitle">Watchi M 音質とキュー</sys:String>
+    <sys:String x:Key="StrPanel_TabQueue">再生キュー</sys:String>
+    <sys:String x:Key="StrPanel_TabAudio">音質・出力</sys:String>
+    <sys:String x:Key="StrPanel_TabPlayer">プレーヤー</sys:String>
+    <sys:String x:Key="StrPanel_TabSoftware">一般設定</sys:String>
+    <sys:String x:Key="StrPanel_PinTip">プレーヤーのみを最前面に固定</sys:String>
+    <sys:String x:Key="StrPanel_ClearQueue">キューをクリア</sys:String>
+    <sys:String x:Key="StrPanel_OpenFolder">保存場所を開く</sys:String>
+    <sys:String x:Key="StrPanel_RemoveFromQueue">キューから外す</sys:String>
+    <sys:String x:Key="StrPanel_QueueEmptyTitle">キューに曲がありません</sys:String>
+    <sys:String x:Key="StrPanel_QueueEmptyDesc">音声ファイルやフォルダをドロップして再生開始</sys:String>
+
+    <!-- Settings Tabs (Library) -->
+    <sys:String x:Key="StrSet_TabLibrary">ライブラリ設定</sys:String>
+    <sys:String x:Key="StrSet_TabPlayer">プレーヤー設定</sys:String>
+    <sys:String x:Key="StrSet_TabSoftware">一般設定</sys:String>
+
+    <!-- Audio Output & Library Settings -->
+    <sys:String x:Key="StrSet_AudioOutput">オーディオ出力</sys:String>
+    <sys:String x:Key="StrSet_OutputDevice">出力デバイス</sys:String>
+    <sys:String x:Key="StrSet_OutputMode">出力モード</sys:String>
+    <sys:String x:Key="StrSet_WasapiShared">WASAPI 共有</sys:String>
+    <sys:String x:Key="StrSet_WasapiExclusive">WASAPI 排他</sys:String>
+    <sys:String x:Key="StrSet_Crossfade">クロスフェード</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeTip">オフでギャップレス再生。オンで等パワークロスフェード（30秒未満の曲はスキップ）</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeOff">オフ (ギャップレス)</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeSec">{0:0.#} 秒</sys:String>
+    <sys:String x:Key="StrSet_Limiter">ソフトリミッター</sys:String>
+    <sys:String x:Key="StrSet_LimiterDesc">音割れ・クリッピングを防止</sys:String>
+    <sys:String x:Key="StrSet_LimiterDescLong">高音量や EQ 増幅によるピークを滑らかに抑え、音割れを防ぎます</sys:String>
+    <sys:String x:Key="StrSet_LimiterTip">先読み・DC 遮断付きリミッターで、高音量や EQ ブースト時のクリッピングを防止します</sys:String>
+    <sys:String x:Key="StrSet_AutoScaleFmt">自動倍率：{0:0.00}x</sys:String>
+    <sys:String x:Key="StrSet_LibFontSize">ライブラリ文字サイズ</sys:String>
+    <sys:String x:Key="StrSet_LibLayout">表示レイアウト</sys:String>
+    <sys:String x:Key="StrSet_LayoutSingle">1 列リスト</sys:String>
+    <sys:String x:Key="StrSet_LayoutTwo">2 列カード</sys:String>
+    <sys:String x:Key="StrSet_Opacity">ガラス透明度</sys:String>
+    <sys:String x:Key="StrSet_OpacityTip">ライブラリとクイック設定パネルの背景透明度を調整します</sys:String>
+    <sys:String x:Key="StrSet_OpacitySliderTip">背景の不透明度（35% 最も透過、100% 不透明、初期値 70%）</sys:String>
+    <sys:String x:Key="StrSet_OpacityResetTip">初期値 70% に戻す</sys:String>
+
+    <!-- Player & Lyric Settings -->
+    <sys:String x:Key="StrSet_LyricDisplay">歌詞表示</sys:String>
+    <sys:String x:Key="StrSet_ResetTypographyTip">文字サイズ・行間・輪郭強度・3D 角度・コントラスト補正を初期値に戻す</sys:String>
+    <sys:String x:Key="StrSet_DisplayMode">表示モード</sys:String>
+    <sys:String x:Key="StrSet_ModeClassic">クラシック</sys:String>
+    <sys:String x:Key="StrSet_ModeUltraTilt">強チルト</sys:String>
+    <sys:String x:Key="StrSet_Mode3D">3D</sys:String>
+    <sys:String x:Key="StrSet_ModeHidden">非表示</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngle">3D 歌詞角度</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleTip">3D 透視歌詞の傾き角度を調整</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleSliderTip">右で奥行き強調、左で反転（初期値 38°）</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleResetTip">初期値 38° に戻す</sys:String>
+    <sys:String x:Key="StrSet_ContrastBoost">コントラスト補正</sys:String>
+    <sys:String x:Key="StrSet_ContrastBoostTip">似た色の背景でも薄い歌詞行を読みやすくします</sys:String>
+    <sys:String x:Key="StrSet_PlayerFontSize">プレーヤー文字サイズ</sys:String>
+    <sys:String x:Key="StrSet_LyricSpacing">歌詞の行間</sys:String>
+    <sys:String x:Key="StrSet_LyricOutline">歌詞の輪郭</sys:String>
+    <sys:String x:Key="StrSet_LyricOutlineTip">歌詞まわりの柔らかな影の濃さを調整（0% オフ、100% 最大）</sys:String>
+    <sys:String x:Key="StrSet_LyricOutlineSliderTip">クラシック・強チルト・3D 歌詞のグロウ強度（初期値 12%、0% オフ）</sys:String>
+    <sys:String x:Key="StrPreview_Line1">もしかしたら こうして</sys:String>
+    <sys:String x:Key="StrPreview_Line2">風の中へ溶けてゆく</sys:String>
+    <sys:String x:Key="StrPreview_Line3">優しいメロディを残して</sys:String>
+
+    <!-- Vinyl & 3D Model Settings -->
+    <sys:String x:Key="StrSet_VinylDisplay">レコード表示</sys:String>
+    <sys:String x:Key="StrSet_VinylClassicTip">標準の平面レコード</sys:String>
+    <sys:String x:Key="StrSet_Vinyl3DTip">固定角度の 3D 傾きレコード</sys:String>
+    <sys:String x:Key="StrSet_VinylPulse">パルス</sys:String>
+    <sys:String x:Key="StrSet_VinylPulseTip">呼吸に合わせて拡縮する 3D レコード</sys:String>
+    <sys:String x:Key="StrSet_VinylModel">モデル</sys:String>
+    <sys:String x:Key="StrSet_VinylModelTip">レコードの代わりに 3D キャラモデルを表示（大肥魚 / miku）</sys:String>
+    <sys:String x:Key="StrSet_VinylHiddenTip">レコードを隠し、歌詞と操作バーのみ表示</sys:String>
+    <sys:String x:Key="StrSet_3DModel">3D モデル</sys:String>
+    <sys:String x:Key="StrSet_ModelDaFeiYu">大肥魚</sys:String>
+    <sys:String x:Key="StrSet_ModelDaFeiYuTip">大肥魚 3D モデルへ切替</sys:String>
+    <sys:String x:Key="StrSet_ModelMikuTip">miku 3D アニメーションモデルへ切替</sys:String>
+    <sys:String x:Key="StrSet_VinylSpeed">回転速度</sys:String>
+    <sys:String x:Key="StrSet_SecFmt">{0:0.#}秒</sys:String>
+    <sys:String x:Key="StrSet_DiscSize">サイズ倍率</sys:String>
+    <sys:String x:Key="StrSet_Spindle">センターホール</sys:String>
+    <sys:String x:Key="StrSet_SpindleCap">フロストキャップ</sys:String>
+    <sys:String x:Key="StrSet_SpindleHole">ミニマルホール</sys:String>
+    <sys:String x:Key="StrSet_SpindleHidden">非表示</sys:String>
+    <sys:String x:Key="StrSet_SmartAvoid">スマート回避</sys:String>
+    <sys:String x:Key="StrSet_SmartAvoidFull">中央のイラストを自動回避</sys:String>
+
+    <!-- Software Settings & Shader -->
+    <sys:String x:Key="StrPerf_Label">パフォーマンス</sys:String>
+    <sys:String x:Key="StrPerf_First">パフォーマンス優先</sys:String>
+    <sys:String x:Key="StrPerf_Auto">自動</sys:String>
+    <sys:String x:Key="StrPerf_PowerSaver">省電力</sys:String>
+    <sys:String x:Key="StrPerf_Tip">パフォーマンス優先：表示中の操作や再生時は画面リフレッシュレートに合わせて描画（上限超えなし）／自動：負荷に応じて滑らかに調整／省電力：フレーム制限と負荷低減</sys:String>
+    <sys:String x:Key="StrSet_ShaderAccel">GPU シェーダー加速</sys:String>
+    <sys:String x:Key="StrSet_ShaderTip">対応 GPU でハードウェアシェーダーを使用。非対応や弱い環境では簡易エフェクトに切替。オフで CPU のみ描画</sys:String>
+    <sys:String x:Key="StrSet_ShaderDesc">余裕時は画面リフレッシュレートで滑らかに描画し、非表示・静止時は描画を停止。高負荷時は音声と操作を優先して穏やかに抑制します。</sys:String>
+    <sys:String x:Key="StrShader_CpuBusy">CPU のみ · システム CPU {0:0}% · 省電力 {1:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_Off">オフ · CPU 描画のみ（GPU 使用率 0%）</sys:String>
+    <sys:String x:Key="StrShader_Standby">待機省電力（{0:0}Hz · 描画一時停止）</sys:String>
+    <sys:String x:Key="StrShader_HighLoad">高負荷調整 · CPU {0:0}% / GPU {1:0}% · {2:0}/{3:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_Active">GPU 加速 · GPU {0} · {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PerfActive">パフォーマンス優先 · GPU {0} · {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PerfGuard">過負荷保護 · CPU {0:0}% · {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PowerActive">省電力 · GPU {0} · 制限 {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_WeakDevice">簡易エフェクト (Tier {0}) · {1:0}/{2:0} FPS</sys:String>
+
+    <!-- Updates -->
+    <sys:String x:Key="StrUpd_Title">アップデート</sys:String>
+    <sys:String x:Key="StrUpd_AutoCheck">更新を自動確認</sys:String>
+    <sys:String x:Key="StrUpd_AutoDownload">更新を自動ダウンロード</sys:String>
+    <sys:String x:Key="StrUpd_InstallLocation">インストール先</sys:String>
+    <sys:String x:Key="StrUpd_OpenDir">開く</sys:String>
+    <sys:String x:Key="StrUpd_ChangeDir">場所を変更</sys:String>
+    <sys:String x:Key="StrUpd_ChangeDirTip">別のフォルダへ移動します（%AppData%\Watchi M の設定とプレイリストは保持）</sys:String>
+    <sys:String x:Key="StrUpd_CheckNow">更新を確認</sys:String>
+    <sys:String x:Key="StrUpd_Download">ダウンロード</sys:String>
+    <sys:String x:Key="StrUpd_CancelDownload">キャンセル</sys:String>
+    <sys:String x:Key="StrUpd_RestartNow">再起動して更新</sys:String>
+    <sys:String x:Key="StrUpd_ApplyOnExit">終了時に更新</sys:String>
+    <sys:String x:Key="StrUpd_Later">後で</sys:String>
+    <sys:String x:Key="StrUpd_OpenDownloadPage">ダウンロードページ</sys:String>
+    <sys:String x:Key="StrUpd_FooterNote">更新元は GitHub Releases です。再生中に自動再起動することはなく、設定・プレイリストは %AppData%\Watchi M に保存されます。</sys:String>
+    <sys:String x:Key="StrUpd_KindInstalled">インストール版</sys:String>
+    <sys:String x:Key="StrUpd_KindPortable">Velopack ポータブル</sys:String>
+    <sys:String x:Key="StrUpd_KindZip">旧版 ZIP</sys:String>
+    <sys:String x:Key="StrUpd_KindDev">開発ビルド</sys:String>
+    <sys:String x:Key="StrUpd_Deferred">バージョン {0} をダウンロード済み（後で更新に設定されています）。</sys:String>
+    <sys:String x:Key="StrUpd_NotChecked">まだ更新を確認していません。</sys:String>
+    <sys:String x:Key="StrUpd_Checking">更新を確認中...</sys:String>
+    <sys:String x:Key="StrUpd_PendingExit">Watchi M 終了時に更新 {0} を適用します。</sys:String>
+    <sys:String x:Key="StrUpd_PendingChoice">更新 {0} のダウンロードが完了しました。適用時期を選んでください。</sys:String>
+    <sys:String x:Key="StrUpd_UpToDate">最新バージョンです ({0})。</sys:String>
+    <sys:String x:Key="StrUpd_DownloadedChoice">更新 {0} が完了しました。適用時期を選んでください。</sys:String>
+    <sys:String x:Key="StrUpd_Available">新しいバージョン {0} が利用可能です。</sys:String>
+    <sys:String x:Key="StrUpd_AvailableNotify">Watchi M {0} が公開されています。設定からダウンロードできます。</sys:String>
+    <sys:String x:Key="StrUpd_CheckFailed">更新の確認に失敗しました：{0}</sys:String>
+    <sys:String x:Key="StrUpd_LastAutoFailed">前回の自動確認に失敗しました（24 時間後に再試行）。</sys:String>
+    <sys:String x:Key="StrUpd_Downloading">更新 {0} をダウンロード中 ({1}%)...</sys:String>
+    <sys:String x:Key="StrUpd_DownloadDone">更新 {0} をダウンロードしました。再生中は再起動しません。</sys:String>
+    <sys:String x:Key="StrUpd_DownloadDoneNotify">Watchi M {0} の準備ができました。設定で適用時期を選んでください。</sys:String>
+    <sys:String x:Key="StrUpd_DownloadCancelled">{0} のダウンロードをキャンセルしました。</sys:String>
+    <sys:String x:Key="StrUpd_DownloadFailed">ダウンロードに失敗しました：{0}</sys:String>
+    <sys:String x:Key="StrUpd_AutoDownloadFailed">{0} の自動ダウンロードに失敗しました。設定から再試行できます。</sys:String>
+    <sys:String x:Key="StrUpd_ExitApplySet">終了時に更新 {0} を適用します（トレイから終了してください）。</sys:String>
+    <sys:String x:Key="StrUpd_LaterSet">更新 {0} を保留しました。再起動しても自動適用されません。</sys:String>
+    <sys:String x:Key="StrUpd_OpenBrowserFailed">ブラウザを開けませんでした：{0}</sys:String>
+    <sys:String x:Key="StrUpd_MigPickTitle">新しいインストール先を選択してください（必要に応じて WatchiM フォルダを作成します）</sys:String>
+    <sys:String x:Key="StrUpd_MigCannotTitle">場所を変更できません</sys:String>
+    <sys:String x:Key="StrUpd_MigConfirmTitle">インストール先の変更</sys:String>
+    <sys:String x:Key="StrUpd_MigConfirmBody">Watchi M を次の場所へ移動しますか？&#10;&#10;移動先：&#10;{0}&#10;&#10;• 設定・ライブラリ・プレイリスト（%AppData%\Watchi M）は保持されます&#10;• 完了後に自動再起動し、旧フォルダを整理します</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedTitle">移動に失敗しました</sys:String>
+    <sys:String x:Key="StrUpd_MigPickValid">有効なフォルダを選択してください。</sys:String>
+    <sys:String x:Key="StrUpd_MigUnsupported">この環境ではインストール先の移動はサポートされていません。</sys:String>
+    <sys:String x:Key="StrUpd_MigInvalidPath">無効なパスです：{0}</sys:String>
+    <sys:String x:Key="StrUpd_MigSameDir">移動先が現在のフォルダと同じです。</sys:String>
+    <sys:String x:Key="StrUpd_MigNested">現在のインストール先を含む、またはその内部のフォルダは指定できません。</sys:String>
+    <sys:String x:Key="StrUpd_MigNonEmpty">選択したフォルダは空ではありません。空のフォルダまたは親フォルダを選択してください。</sys:String>
+    <sys:String x:Key="StrUpd_MigNotWritable">移動先に書き込めません：{0}</sys:String>
+    <sys:String x:Key="StrUpd_MigOnlyVpk">Velopack インストール版またはポータブル版のみ対応しています。</sys:String>
+    <sys:String x:Key="StrUpd_MigBusy">更新の確認またはダウンロード中です。後でもう一度お試しください。</sys:String>
+    <sys:String x:Key="StrUpd_MigClosed">更新サービスは終了しています。</sys:String>
+    <sys:String x:Key="StrUpd_MigCopying">{0} へコピー中...</sys:String>
+    <sys:String x:Key="StrUpd_MigMissingFiles">重要なファイルが不足しているため移動を中止しました。</sys:String>
+    <sys:String x:Key="StrUpd_MigRestarting">コピー完了。再起動して旧フォルダを整理しています...</sys:String>
+    <sys:String x:Key="StrUpd_MigDone">{0} へ移動しました</sys:String>
+    <sys:String x:Key="StrUpd_MigCancelled">移動をキャンセルしました。</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedFmt">移動失敗：{0}</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedDetail">インストール先の移動に失敗しました：{0}</sys:String>
+    <sys:String x:Key="StrUpd_DevSkip">開発ビルドのため自動更新チェックをスキップしました。GitHub で公開版を確認できます。</sys:String>
+    <sys:String x:Key="StrUpd_ZipSkip">旧版ポータブル ZIP は自動更新に非対応です。GitHub から Setup.exe を一度インストールしてください。</sys:String>
+
+    <!-- Repository & Onboarding Card -->
+    <sys:String x:Key="StrSet_RepoUrl">リポジトリ</sys:String>
+    <sys:String x:Key="StrSet_CopyUrl">URL をコピー</sys:String>
+    <sys:String x:Key="StrSet_OpenRepo">開く</sys:String>
+    <sys:String x:Key="StrSet_GuideTitle">クイックガイド</sys:String>
+    <sys:String x:Key="StrSet_GuideDesc">ライブラリ・テーマ・EQ・レコード表示の使い方をステップ別に案内します</sys:String>
+    <sys:String x:Key="StrSet_GuideReplay">ガイドをもう一度見る</sys:String>
+
+    <!-- Onboarding Guide Window & 14 Steps -->
+    <sys:String x:Key="StrGuide_WinTitle">Watchi M クイックガイド</sys:String>
+    <sys:String x:Key="StrGuide_CloseTip">ガイドを閉じる（一般設定からいつでも再開できます）</sys:String>
+    <sys:String x:Key="StrGuide_Skip">スキップ</sys:String>
+    <sys:String x:Key="StrGuide_Prev">前へ</sys:String>
+    <sys:String x:Key="StrGuide_Next">次へ</sys:String>
+    <sys:String x:Key="StrGuide_Done">完了</sys:String>
+
+    <sys:String x:Key="StrGuide_S1_Badge">プレーヤー</sys:String>
+    <sys:String x:Key="StrGuide_S1_Title">レコードをクリックしてライブラリへ</sys:String>
+    <sys:String x:Key="StrGuide_S1_Desc">Watchi M へようこそ！左のレコードをクリックするとライブラリが開き、ローカル曲を管理できます。</sys:String>
+    <sys:String x:Key="StrGuide_S2_Badge">ライブラリ</sys:String>
+    <sys:String x:Key="StrGuide_S2_Title">音楽を取り込む</sys:String>
+    <sys:String x:Key="StrGuide_S2_Desc">上部の青い「+ フォルダ追加」ボタンで音楽フォルダを一括取り込みできます。直接ドロップすることも可能です。</sys:String>
+    <sys:String x:Key="StrGuide_S3_Badge">ライブラリ</sys:String>
+    <sys:String x:Key="StrGuide_S3_Title">テーマを切り替える</sys:String>
+    <sys:String x:Key="StrGuide_S3_Desc">上部の「雲璃 / 墨璃」ボタンでライト / ダークテーマを切り替えます。トレイメニューやボタン色も連動します。</sys:String>
+    <sys:String x:Key="StrGuide_S4_Badge">ライブラリ · 設定</sys:String>
+    <sys:String x:Key="StrGuide_S4_Title">レイアウトを調整</sys:String>
+    <sys:String x:Key="StrGuide_S4_Desc">ライブラリ設定では「1 列リスト / 2 列カード」の切替や文字サイズ・ガラス透明度を調整できます。</sys:String>
+    <sys:String x:Key="StrGuide_S5_Badge">ライブラリ · 一般設定</sys:String>
+    <sys:String x:Key="StrGuide_S5_Title">言語・GPU 加速・更新</sys:String>
+    <sys:String x:Key="StrGuide_S5_Desc">一般設定では表示言語の切替、GPU シェーダー加速、アップデート確認、リポジトリへのアクセスが行えます。</sys:String>
+    <sys:String x:Key="StrGuide_S6_Badge">プレーヤー</sys:String>
+    <sys:String x:Key="StrGuide_S6_Title">再生操作とモード</sys:String>
+    <sys:String x:Key="StrGuide_S6_Desc">歌詞の下にカーソルを合わせると、前の曲・再生/一時停止・次の曲・再生モード切替・音量・シークバーが表示されます。</sys:String>
+    <sys:String x:Key="StrGuide_S7_Badge">プレーヤー</sys:String>
+    <sys:String x:Key="StrGuide_S7_Title">右クリックでクイックメニュー</sys:String>
+    <sys:String x:Key="StrGuide_S7_Desc">レコードを右クリックすると、3D モデル切替・最前面表示・歌詞非表示・トレイ最小化・終了などに素早くアクセスできます。</sys:String>
+    <sys:String x:Key="StrGuide_S8_Badge">プレーヤー</sys:String>
+    <sys:String x:Key="StrGuide_S8_Title">クイック設定を開く</sys:String>
+    <sys:String x:Key="StrGuide_S8_Desc">操作バー右側のスライダーアイコン（または右クリック「音質と設定」）からパネルを開けます。</sys:String>
+    <sys:String x:Key="StrGuide_S9_Badge">クイック設定 · 音質</sys:String>
+    <sys:String x:Key="StrGuide_S9_Title">音質をカスタマイズ</sys:String>
+    <sys:String x:Key="StrGuide_S9_Desc">出力デバイスの選択、WASAPI 共有 / 排他モード切替、10 バンド EQ とプリセットで音を調整できます。</sys:String>
+    <sys:String x:Key="StrGuide_S10_Badge">クイック設定 · プレーヤー</sys:String>
+    <sys:String x:Key="StrGuide_S10_Title">歌詞表示と輪郭</sys:String>
+    <sys:String x:Key="StrGuide_S10_Desc">クラシック / 強チルト / 3D / 非表示を切り替え、文字サイズ・行間・輪郭の濃さを自由に調整できます。</sys:String>
+    <sys:String x:Key="StrGuide_S11_Badge">クイック設定 · レコード</sys:String>
+    <sys:String x:Key="StrGuide_S11_Title">レコード表示を切替</sys:String>
+    <sys:String x:Key="StrGuide_S11_Desc">下へスクロールすると、クラシック・3D 傾き・パルス・3D キャラモデル（大肥魚 / miku）を切り替えられます。</sys:String>
+    <sys:String x:Key="StrGuide_S12_Badge">クイック設定 · レコード</sys:String>
+    <sys:String x:Key="StrGuide_S12_Title">回転速度を調整</sys:String>
+    <sys:String x:Key="StrGuide_S12_Desc">回転速度スライダーで 1 回転あたりの秒数を調整し、好みのテンポにできます。</sys:String>
+    <sys:String x:Key="StrGuide_S13_Badge">クイック設定 · レコード</sys:String>
+    <sys:String x:Key="StrGuide_S13_Title">センターホールの設定</sys:String>
+    <sys:String x:Key="StrGuide_S13_Desc">「フロストキャップ / ミニマルホール / 非表示」を選び、スマート回避でジャケット中央を守れます。</sys:String>
+    <sys:String x:Key="StrGuide_S14_Badge">プレーヤー</sys:String>
+    <sys:String x:Key="StrGuide_S14_Title">ホイールでサイズ変更</sys:String>
+    <sys:String x:Key="StrGuide_S14_Desc">レコードやモデルの上でマウスホイールを回すと自由に拡大縮小できます。このガイドは「一般設定 → クイックガイド」からいつでも見直せます。</sys:String>
+
+</ResourceDictionary>

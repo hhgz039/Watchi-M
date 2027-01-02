@@ -58,7 +58,7 @@ public sealed class ArtistGroup : ObservableObject
     }
 
     public required IReadOnlyList<LibrarySong> Songs { get; init; }
-    public string Subtitle => $"{SongCount} 首";
+    public string Subtitle => Services.LocalizationService.Instance.Format("StrCommon_SongCountShort", SongCount);
 }
 
 /// <summary>
@@ -96,7 +96,7 @@ public sealed class AlbumGroup : ObservableObject
     }
 
     public required IReadOnlyList<LibrarySong> Songs { get; init; }
-    public string MetaText => $"{ArtistName} · {SongCount} 首";
+    public string MetaText => Services.LocalizationService.Instance.Format("StrCommon_ArtistSongCount", ArtistName, SongCount);
 }
 
 /// <summary>

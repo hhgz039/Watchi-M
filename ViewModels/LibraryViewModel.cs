@@ -26,6 +26,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     public MainViewModel Player => _mainViewModel;
 
     public event EventHandler<LibrarySong>? ScrollToSongRequested;
+    public event EventHandler? PlaylistSongsAddedRequested;
     public bool HasCurrentPlayingSong => ResolveCurrentPlayingSong() != null;
 
     public BatchObservableCollection<LibrarySong> DisplayedSongs { get; } = [];
@@ -38,11 +39,13 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
 
     private List<PlaylistPickerItem> _allPickerItems = [];
 
-    public IReadOnlyList<LibrarySortOption> SortOptions { get; } =
+    public IReadOnlyList<LibrarySortOption> SortOptions { get; private set; } = BuildSortOptions();
+
+    private static IReadOnlyList<LibrarySortOption> BuildSortOptions() =>
     [
-        new(LibrarySortMode.AddedDate, "加入日期"),
-        new(LibrarySortMode.Duration, "时间"),
-        new(LibrarySortMode.FileSize, "大小")
+        new(LibrarySortMode.AddedDate, LocalizationService.Instance.GetString("StrSort_AddedDate")),
+        new(LibrarySortMode.Duration, LocalizationService.Instance.GetString("StrSort_Duration")),
+        new(LibrarySortMode.FileSize, LocalizationService.Instance.GetString("StrSort_FileSize"))
     ];
 
     [ObservableProperty]
@@ -68,6 +71,9 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsLibraryEmpty))]
     [NotifyPropertyChangedFor(nameof(CanEnterMultiSelect))]
     [NotifyPropertyChangedFor(nameof(ShowMultiSelectBar))]
+    [NotifyPropertyChangedFor(nameof(IsInPlaylistView))]
+    [NotifyPropertyChangedFor(nameof(MultiSelectDeleteButtonText))]
+    [NotifyPropertyChangedFor(nameof(MultiSelectDeleteTooltip))]
     private LibrarySegment _activeSegment = LibrarySegment.All;
 
     [ObservableProperty]
@@ -87,6 +93,12 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     public bool IsSingleColumnLayout => LayoutMode == LibraryLayoutMode.SingleColumn;
     public bool IsTwoColumnLayout => LayoutMode == LibraryLayoutMode.TwoColumn;
 
+    public IReadOnlyList<LocalizedChoice<LibraryLayoutMode>> LayoutModeOptions { get; } =
+    [
+        new(LibraryLayoutMode.SingleColumn, "StrSet_LayoutSingle"),
+        new(LibraryLayoutMode.TwoColumn, "StrSet_LayoutTwo")
+    ];
+
     public bool IsLibrarySettingsTabSelected => ActiveSettingsTab == 0;
     public bool IsPlayerSettingsTabSelected => ActiveSettingsTab == 1;
     public bool IsSoftwareSettingsTabSelected => ActiveSettingsTab == 2;
@@ -98,6 +110,9 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(PlaylistEmptySubtitle))]
     [NotifyPropertyChangedFor(nameof(PlaylistEmptyActionText))]
     [NotifyPropertyChangedFor(nameof(PickerTitle))]
+    [NotifyPropertyChangedFor(nameof(IsInPlaylistView))]
+    [NotifyPropertyChangedFor(nameof(MultiSelectDeleteButtonText))]
+    [NotifyPropertyChangedFor(nameof(MultiSelectDeleteTooltip))]
     private CustomPlaylist? _selectedPlaylist;
 
     [ObservableProperty]
@@ -171,10 +186,10 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         {
             return ActiveSegment switch
             {
-                LibrarySegment.Playlists => SelectedPlaylist?.Name ?? "我的歌单",
-                LibrarySegment.Artists => SelectedArtist?.Name ?? "歌手",
-                LibrarySegment.Albums => SelectedAlbum?.AlbumName ?? "专辑",
-                _ => "音乐库"
+                LibrarySegment.Playlists => SelectedPlaylist?.Name ?? LocalizationService.Instance.GetString("StrLib_MyPlaylists"),
+                LibrarySegment.Artists => SelectedArtist?.Name ?? LocalizationService.Instance.GetString("StrLib_TabArtists"),
+                LibrarySegment.Albums => SelectedAlbum?.AlbumName ?? LocalizationService.Instance.GetString("StrLib_TabAlbums"),
+                _ => LocalizationService.Instance.GetString("StrLib_Title")
             };
         }
     }
@@ -183,26 +198,35 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     {
         get
         {
-            if (IsAlbumsGridVisible) return $"共 {AlbumGroups.Count} 张专辑";
-            return $"共 {DisplayedSongs.Count} 首";
+            if (IsAlbumsGridVisible) return LocalizationService.Instance.Format("StrCommon_TotalAlbums", AlbumGroups.Count);
+            return LocalizationService.Instance.Format("StrCommon_TotalSongs", DisplayedSongs.Count);
         }
     }
 
     public bool HasSelectedPlaylist => SelectedPlaylist != null;
+    public bool IsInPlaylistView => ActiveSegment == LibrarySegment.Playlists && SelectedPlaylist != null;
+    public string MultiSelectDeleteButtonText => LocalizationService.Instance.GetString(IsInPlaylistView ? "StrMenu_RemoveFromPlaylist" : "StrMenu_DeleteSong");
+    public string MultiSelectDeleteTooltip => LocalizationService.Instance.GetString(IsInPlaylistView
+        ? "StrLib_RemoveFromPlaylistTip"
+        : "StrLib_DeleteFromLibTip");
     public bool CanEnterMultiSelect => IsSongListVisible && DisplayedSongs.Count > 0;
     public bool ShowMultiSelectBar => IsMultiSelectMode && IsSongListVisible;
     public bool HasSelectedSongs => SelectedSongCount > 0;
-    public string MultiSelectCountText => $"已选 {SelectedSongCount} 首";
-    public string PickerTitle => SelectedPlaylist != null ? $"添加歌曲到「{SelectedPlaylist.Name}」" : "添加歌曲到歌单";
-    public string PickerConfirmButtonText => PickerSelectedCount > 0 ? $"加入歌单 ({PickerSelectedCount})" : "加入歌单";
-    public string PickerSelectedSummaryText => $"已选 {PickerSelectedCount} 首";
+    public string MultiSelectCountText => LocalizationService.Instance.Format("StrCommon_SelectedCount", SelectedSongCount);
+    public string PickerTitle => SelectedPlaylist != null
+        ? LocalizationService.Instance.Format("StrPl_PickerTitleFmt", SelectedPlaylist.Name)
+        : LocalizationService.Instance.GetString("StrPl_PickerTitleDefault");
+    public string PickerConfirmButtonText => PickerSelectedCount > 0
+        ? LocalizationService.Instance.Format("StrPl_PickerConfirmFmt", PickerSelectedCount)
+        : LocalizationService.Instance.GetString("StrPl_PickerConfirm");
+    public string PickerSelectedSummaryText => LocalizationService.Instance.Format("StrCommon_SelectedCount", PickerSelectedCount);
     public bool CanConfirmPicker => PickerSelectedCount > 0 && SelectedPlaylist != null;
     public bool IsPickerEmpty => IsPlaylistPickerOpen && PickerSongs.Count == 0;
-    public string PlaylistEmptyTitle => SelectedPlaylist != null ? "这个歌单还没有歌" : "还没有创建歌单";
-    public string PlaylistEmptySubtitle => SelectedPlaylist != null
-        ? "从音乐库中快捷勾选歌曲加入当前歌单"
-        : "先新建一个歌单，再从音乐库中挑选喜欢的歌曲";
-    public string PlaylistEmptyActionText => SelectedPlaylist != null ? "+ 从音乐库添加歌曲" : "+ 新建歌单";
+    public string PlaylistEmptyTitle => LocalizationService.Instance.GetString(SelectedPlaylist != null ? "StrPl_EmptySongsTitle" : "StrPl_EmptyListTitle");
+    public string PlaylistEmptySubtitle => LocalizationService.Instance.GetString(SelectedPlaylist != null
+        ? "StrPl_EmptySongsDesc"
+        : "StrPl_EmptyListDesc");
+    public string PlaylistEmptyActionText => LocalizationService.Instance.GetString(SelectedPlaylist != null ? "StrPl_EmptySongsAction" : "StrPl_NewPlaylist");
 
     public bool IsEmpty => !IsScanning &&
                            ((IsArtistsViewVisible && ArtistGroups.Count == 0) ||
@@ -232,6 +256,28 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         _searchDebounceTimer.Tick += OnSearchDebounceTick;
 
         _mainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        foreach (var opt in LayoutModeOptions) opt.RefreshLabel();
+        LibrarySortMode currentMode = SelectedSortOption?.Mode ?? LibrarySortMode.AddedDate;
+        SortOptions = BuildSortOptions();
+        OnPropertyChanged(nameof(SortOptions));
+        SelectedSortOption = SortOptions.FirstOrDefault(o => o.Mode == currentMode) ?? SortOptions[0];
+        OnPropertyChanged(nameof(HeaderTitle));
+        OnPropertyChanged(nameof(SongCountText));
+        OnPropertyChanged(nameof(MultiSelectDeleteButtonText));
+        OnPropertyChanged(nameof(MultiSelectDeleteTooltip));
+        OnPropertyChanged(nameof(MultiSelectCountText));
+        OnPropertyChanged(nameof(PickerTitle));
+        OnPropertyChanged(nameof(PickerConfirmButtonText));
+        OnPropertyChanged(nameof(PickerSelectedSummaryText));
+        OnPropertyChanged(nameof(PlaylistEmptyTitle));
+        OnPropertyChanged(nameof(PlaylistEmptySubtitle));
+        OnPropertyChanged(nameof(PlaylistEmptyActionText));
+        RefreshAllViews();
     }
 
     private void OnSearchDebounceTick(object? sender, EventArgs e)
@@ -278,7 +324,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-                _mainViewModel.ShowTransientNotification($"初始化音乐库失败：{ex.Message}"));
+                _mainViewModel.ShowTransientNotification(LocalizationService.Instance.Format("StrLib_InitFailed", ex.Message)));
         }
     }
 
@@ -493,7 +539,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
             return;
 
         IsScanning = true;
-        ScanStatusText = "正在扫描音乐文件夹...";
+        ScanStatusText = LocalizationService.Instance.GetString("StrLib_Scanning");
         var dispatcher = System.Windows.Application.Current?.Dispatcher ?? System.Windows.Threading.Dispatcher.CurrentDispatcher;
 
         try
@@ -504,7 +550,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
                 {
                     _ = dispatcher.InvokeAsync(() =>
                     {
-                        ScanStatusText = $"正在读取封面与曲目信息... 已扫描 {totalCount} 首";
+                        ScanStatusText = LocalizationService.Instance.Format("StrLib_ScanningCount", totalCount);
                         if (ActiveSegment == LibrarySegment.All && string.IsNullOrWhiteSpace(SearchQuery))
                         {
                             DisplayedSongs.AddRange(batch);
@@ -669,6 +715,74 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void EnterMultiSelectWithSong(LibrarySong? song)
+    {
+        if (IsMultiSelectMode)
+        {
+            ExitMultiSelectMode();
+            return;
+        }
+
+        if (!CanEnterMultiSelect)
+            return;
+
+        ClearSongSelection();
+        IsMultiSelectMode = true;
+        if (song != null)
+        {
+            song.IsMultiSelected = true;
+            SelectedSongCount = DisplayedSongs.Count(s => s.IsMultiSelected);
+        }
+    }
+
+    [RelayCommand]
+    private void ContextDeleteSong(LibrarySong? song)
+    {
+        if (song == null)
+            return;
+
+        if (IsMultiSelectMode && song.IsMultiSelected && SelectedSongCount > 1)
+        {
+            DeleteSelectedSongs();
+            return;
+        }
+
+        DeleteSong(song);
+    }
+
+    [RelayCommand]
+    private void DeleteSelectedSongs()
+    {
+        List<LibrarySong> selected = GetSelectedSongs();
+        if (selected.Count == 0)
+            return;
+
+        if (IsInPlaylistView && SelectedPlaylist != null)
+        {
+            CustomPlaylist target = SelectedPlaylist;
+            int removed = _libraryService.RemoveSongsFromPlaylist(target, selected);
+            ExitMultiSelectMode();
+            RefreshPlaylistChipCounts();
+            RefreshAllViews();
+            if (removed > 0)
+            {
+                _mainViewModel.ShowTransientNotification(LocalizationService.Instance.Format("StrLib_RemovedFromPl", target.Name, removed));
+            }
+        }
+        else
+        {
+            int removed = _libraryService.RemoveSongsFromLibrary(selected);
+            ExitMultiSelectMode();
+            RefreshPlaylistChipCounts();
+            RefreshAllViews();
+            if (removed > 0)
+            {
+                _mainViewModel.ShowTransientNotification(LocalizationService.Instance.Format("StrLib_RemovedFromLib", removed));
+            }
+        }
+    }
+
+    [RelayCommand]
     private void DeleteSong(LibrarySong? song)
     {
         if (song == null)
@@ -700,6 +814,10 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         if (ActiveSegment == LibrarySegment.Playlists && ReferenceEquals(SelectedPlaylist, playlist))
         {
             RefreshDisplayedSongs();
+            if (added > 0)
+            {
+                PlaylistSongsAddedRequested?.Invoke(this, EventArgs.Empty);
+            }
         }
         return added;
     }
@@ -714,8 +832,8 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         ExitMultiSelectMode();
         _mainViewModel.ShowTransientNotification(
             added > 0
-                ? $"已向「{playlist.Name}」加入 {added} 首歌曲"
-                : $"所选歌曲已全部在「{playlist.Name}」中");
+                ? LocalizationService.Instance.Format("StrLib_AddedToPl", playlist.Name, added)
+                : LocalizationService.Instance.Format("StrLib_AllAlreadyInPl", playlist.Name));
     }
 
     public List<LibrarySong> GetSelectedSongs()
@@ -805,6 +923,37 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void AddSelectedPlaylistToQueue()
+    {
+        if (SelectedPlaylist == null)
+            return;
+
+        CustomPlaylist target = SelectedPlaylist;
+        List<LibrarySong> songs = ResolvePlaylistSongs(target).ToList();
+        if (songs.Count == 0)
+        {
+            _mainViewModel.ShowTransientNotification(LocalizationService.Instance.Format("StrLib_PlEmptyMsg", target.Name));
+            return;
+        }
+
+        bool wasIdle = _mainViewModel.CurrentTrack == null;
+        int added = _playlistService.AppendFromLibrary(songs);
+        if (wasIdle && added > 0)
+        {
+            TrackItem? first = _playlistService.SelectByPath(songs[0].FilePath);
+            if (first != null)
+            {
+                _mainViewModel.PlayTrack(first);
+            }
+        }
+
+        _mainViewModel.ShowTransientNotification(
+            added > 0
+                ? LocalizationService.Instance.Format("StrLib_PlQueuedMsg", target.Name, added)
+                : LocalizationService.Instance.Format("StrLib_PlAllQueuedMsg", target.Name));
+    }
+
+    [RelayCommand]
     private void OpenPlaylistPicker()
     {
         if (SelectedPlaylist == null)
@@ -815,7 +964,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
 
         if (_libraryService.Data.Songs.Count == 0)
         {
-            _mainViewModel.ShowTransientNotification("音乐库还没有歌曲，请先点击右上角「+ 添加文件夹」导入音乐");
+            _mainViewModel.ShowTransientNotification(LocalizationService.Instance.GetString("StrLib_EmptyPromptImport"));
             return;
         }
 
@@ -851,9 +1000,17 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     private void ClosePlaylistPicker()
     {
         IsPlaylistPickerOpen = false;
+        PickerSelectedCount = 0;
+        OnPropertyChanged(nameof(IsPickerEmpty));
+    }
+
+    public void ClearPickerItemsIfClosed()
+    {
+        if (IsPlaylistPickerOpen)
+            return;
+
         _allPickerItems = [];
         PickerSongs.ReplaceAll(Array.Empty<PlaylistPickerItem>());
-        PickerSelectedCount = 0;
         OnPropertyChanged(nameof(IsPickerEmpty));
     }
 
@@ -912,8 +1069,8 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         ClosePlaylistPicker();
         _mainViewModel.ShowTransientNotification(
             added > 0
-                ? $"已向「{target.Name}」加入 {added} 首歌曲"
-                : $"所选歌曲已全部在「{target.Name}」中");
+                ? LocalizationService.Instance.Format("StrLib_AddedToPl", target.Name, added)
+                : LocalizationService.Instance.Format("StrLib_AllAlreadyInPl", target.Name));
     }
 
     partial void OnPlaylistPickerSearchQueryChanged(string value)

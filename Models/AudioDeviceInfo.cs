@@ -5,5 +5,7 @@ namespace WatchiM.Models;
 /// </summary>
 public sealed record AudioDeviceInfo(string Id, string Name, bool IsDefault)
 {
-    public override string ToString() => IsDefault ? $"{Name} (系统默认)" : Name;
+    public override string ToString() => IsDefault
+        ? Services.LocalizationService.Instance.Format("StrAudio_DeviceWithDefault", Name)
+        : Name;
 }

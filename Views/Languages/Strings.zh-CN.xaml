@@ -1,0 +1,465 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Common -->
+    <sys:String x:Key="StrCommon_Close">关闭</sys:String>
+    <sys:String x:Key="StrCommon_CloseEsc">关闭 (Esc)</sys:String>
+    <sys:String x:Key="StrCommon_Collapse">收起</sys:String>
+    <sys:String x:Key="StrCommon_CollapseSettingsEsc">收起设置 (Esc)</sys:String>
+    <sys:String x:Key="StrCommon_Cancel">取消</sys:String>
+    <sys:String x:Key="StrCommon_Save">保存</sys:String>
+    <sys:String x:Key="StrCommon_Create">创建</sys:String>
+    <sys:String x:Key="StrCommon_Reset">重置</sys:String>
+    <sys:String x:Key="StrCommon_Refresh">刷新</sys:String>
+    <sys:String x:Key="StrCommon_RestoreDefault">恢复默认</sys:String>
+    <sys:String x:Key="StrCommon_Minimize">最小化</sys:String>
+    <sys:String x:Key="StrCommon_MaximizeRestore">最大化 / 还原</sys:String>
+    <sys:String x:Key="StrCommon_Exit">退出</sys:String>
+    <sys:String x:Key="StrCommon_ExitApp">退出程序</sys:String>
+    <sys:String x:Key="StrCommon_Back">返回</sys:String>
+    <sys:String x:Key="StrCommon_UnknownError">未知错误</sys:String>
+    <sys:String x:Key="StrCommon_Unknown">未知</sys:String>
+    <sys:String x:Key="StrCommon_UnknownArtist">未知艺术家</sys:String>
+    <sys:String x:Key="StrCommon_UnknownAlbum">未知专辑</sys:String>
+    <sys:String x:Key="StrCommon_SystemDefault">系统默认</sys:String>
+    <sys:String x:Key="StrCommon_UntitledPlaylist">未命名歌单</sys:String>
+    <sys:String x:Key="StrCommon_UntitledPreset">未命名调音</sys:String>
+    <sys:String x:Key="StrCommon_NoCustomPlaylist">（暂无自建歌单）</sys:String>
+    <sys:String x:Key="StrCommon_NewPlaylistEllipsis">+ 新建歌单...</sys:String>
+    <sys:String x:Key="StrCommon_PlaylistCountItem">{0}（{1} 首）</sys:String>
+    <sys:String x:Key="StrCommon_SongCountShort">{0} 首</sys:String>
+    <sys:String x:Key="StrCommon_ArtistSongCount">{0} · {1} 首</sys:String>
+    <sys:String x:Key="StrCommon_TotalSongs">共 {0} 首</sys:String>
+    <sys:String x:Key="StrCommon_TotalAlbums">共 {0} 张专辑</sys:String>
+    <sys:String x:Key="StrCommon_SelectedCount">已选 {0} 首</sys:String>
+
+    <!-- Language & Theme -->
+    <sys:String x:Key="StrLang_Title">界面语言</sys:String>
+    <sys:String x:Key="StrLang_Desc">即时切换软件界面语言，无需重启</sys:String>
+    <sys:String x:Key="StrTheme_Light">云璃</sys:String>
+    <sys:String x:Key="StrTheme_Dark">墨璃</sys:String>
+    <sys:String x:Key="StrTheme_ToggleMenu">切换 云璃 / 墨璃 主题</sys:String>
+    <sys:String x:Key="StrTheme_ToggleTip">切换云璃 / 墨璃双主题</sys:String>
+    <sys:String x:Key="StrTheme_LabelFmt">主题：{0}</sys:String>
+
+    <!-- Crash & Warnings -->
+    <sys:String x:Key="StrApp_CrashTitle">Watchi M 异常提示</sys:String>
+    <sys:String x:Key="StrApp_CrashBody">程序遇到未预期异常，已尝试安全拦截以避免直接闪退。&#10;错误：{0}&#10;&#10;详细堆栈已写入：%LocalAppData%\WatchiM\crash.log</sys:String>
+    <sys:String x:Key="StrApp_AudioAlertTitle">Watchi M 音频提示</sys:String>
+    <sys:String x:Key="StrApp_Tooltip">Watchi M - 桌面悬浮音乐播放器</sys:String>
+    <sys:String x:Key="StrSettings_MissingBackupRestored">主配置文件缺失，已从备份恢复设置。</sys:String>
+    <sys:String x:Key="StrSettings_CorruptBackupRestored">设置文件已损坏（已保留备份），已从上次正常备份恢复。</sys:String>
+    <sys:String x:Key="StrSettings_CorruptReset">设置文件已损坏（旧文件已保留），已恢复默认设置。</sys:String>
+    <sys:String x:Key="StrLibSvc_MissingBackupRestored">音乐库索引缺失，已从备份恢复。</sys:String>
+    <sys:String x:Key="StrLibSvc_CorruptBackupRestored">音乐库索引已损坏（旧文件已保留），已从上次备份恢复。</sys:String>
+    <sys:String x:Key="StrLibSvc_CorruptReset">音乐库索引已损坏（旧文件已保留），已重置为空库。</sys:String>
+    <sys:String x:Key="StrModel_NotFound">未找到模型文件 {0}，请确保 Assets\{0} 与程序位于同一目录。</sys:String>
+
+    <!-- File Dialogs -->
+    <sys:String x:Key="StrDlg_PickAudioTitle">选择音频文件</sys:String>
+    <sys:String x:Key="StrDlg_AudioFilter">音频文件 (*.mp3;*.flac;*.wav;*.ogg;*.opus;*.m4a;*.aac;*.wma;*.aiff;*.aif)|*.mp3;*.flac;*.wav;*.ogg;*.opus;*.m4a;*.aac;*.wma;*.aiff;*.aif|所有文件 (*.*)|*.*</sys:String>
+    <sys:String x:Key="StrDlg_PickMusicFolder">选择音乐文件夹</sys:String>
+    <sys:String x:Key="StrDlg_PickLrcTitle">选择歌词文件</sys:String>
+    <sys:String x:Key="StrDlg_LrcFilter">歌词文件 (*.lrc;*.txt)|*.lrc;*.txt|所有文件 (*.*)|*.*</sys:String>
+
+    <!-- Tray Menu -->
+    <sys:String x:Key="StrTray_ToggleWindow">显示 / 隐藏主窗口</sys:String>
+    <sys:String x:Key="StrTray_OpenFiles">打开文件...</sys:String>
+    <sys:String x:Key="StrTray_OpenFolder">打开文件夹...</sys:String>
+    <sys:String x:Key="StrTray_OpenPanel">播放列表与音效浮窗</sys:String>
+    <sys:String x:Key="StrTray_Topmost">窗口置顶</sys:String>
+    <sys:String x:Key="StrTray_Minimize">最小化到托盘</sys:String>
+    <sys:String x:Key="StrTray_Exit">退出 Watchi M</sys:String>
+
+    <!-- Main Player Window -->
+    <sys:String x:Key="StrPlayer_MenuOpenLibrary">打开音乐库</sys:String>
+    <sys:String x:Key="StrPlayer_MenuSettings">音效与设置</sys:String>
+    <sys:String x:Key="StrPlayer_MenuOpenFiles">打开音频文件...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuOpenFolder">打开音乐文件夹...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuLoadLrc">加载 .lrc 歌词...</sys:String>
+    <sys:String x:Key="StrPlayer_MenuTopmost">窗口置顶</sys:String>
+    <sys:String x:Key="StrPlayer_MenuModelDaFeiYu">3D 模型：大肥鱼</sys:String>
+    <sys:String x:Key="StrPlayer_MenuModelMiku">3D 模型：miku</sys:String>
+    <sys:String x:Key="StrPlayer_MenuHideVinyl">隐藏黑胶</sys:String>
+    <sys:String x:Key="StrPlayer_MenuHideLyrics">隐藏歌词</sys:String>
+    <sys:String x:Key="StrPlayer_MenuMinimizeToTray">最小化到托盘</sys:String>
+    <sys:String x:Key="StrPlayer_TipToggleScale">缩放 1.35× / 还原</sys:String>
+    <sys:String x:Key="StrPlayer_TipVinyl">点击封面打开音乐库 · 拖动调整位置 · 滚轮缩放唱片</sys:String>
+    <sys:String x:Key="StrPlayer_TipModel">点击打开音乐库 · 拖动调整位置 · 滚轮缩放</sys:String>
+    <sys:String x:Key="StrPlayer_TipPrev">上一曲</sys:String>
+    <sys:String x:Key="StrPlayer_TipPlayPause">播放 / 暂停</sys:String>
+    <sys:String x:Key="StrPlayer_TipNext">下一曲</sys:String>
+    <sys:String x:Key="StrPlayer_TipEqSettings">音效与输出设置</sys:String>
+    <sys:String x:Key="StrPlayer_TipVolume">音量</sys:String>
+    <sys:String x:Key="StrPlayer_TipMute">静音</sys:String>
+    <sys:String x:Key="StrPlayer_DefaultLyric">拖入音乐文件或文件夹开始聆听</sys:String>
+    <sys:String x:Key="StrPlayer_NoLyric">暂无歌词（可拖入 .lrc 歌词文件）</sys:String>
+
+    <!-- Playback Modes -->
+    <sys:String x:Key="StrMode_ListLoop">列表循环</sys:String>
+    <sys:String x:Key="StrMode_SingleLoop">单曲循环</sys:String>
+    <sys:String x:Key="StrMode_Sequential">顺序播放</sys:String>
+    <sys:String x:Key="StrMode_Shuffle">随机播放</sys:String>
+
+    <!-- Audio Engine & Status -->
+    <sys:String x:Key="StrAudio_StandbyExclusive">待机 · WASAPI 独占</sys:String>
+    <sys:String x:Key="StrAudio_StandbyShared">待机 · WASAPI 共享</sys:String>
+    <sys:String x:Key="StrAudio_SwitchingExclusive">正在切换 · WASAPI 独占...</sys:String>
+    <sys:String x:Key="StrAudio_SwitchingShared">正在切换 · WASAPI 共享...</sys:String>
+    <sys:String x:Key="StrAudio_ModeExclusive">WASAPI 独占</sys:String>
+    <sys:String x:Key="StrAudio_ModeShared">WASAPI 共享</sys:String>
+    <sys:String x:Key="StrAudio_UnknownBits">未知位深</sys:String>
+    <sys:String x:Key="StrAudio_OpenFailed">无法打开或播放该音频：{0}</sys:String>
+    <sys:String x:Key="StrAudio_ReleaseTimeoutFallback">音频驱动释放超时，已自动回退到 WASAPI 共享模式。</sys:String>
+    <sys:String x:Key="StrAudio_NoDevice">未检测到可用的音频输出设备。</sys:String>
+    <sys:String x:Key="StrAudio_SwitchFailed">切换音频输出失败：{0}</sys:String>
+    <sys:String x:Key="StrAudio_ExclusiveFallback">WASAPI 独占模式初始化失败（设备可能正被其他应用占用或不支持该格式），已自动回退到 WASAPI 共享模式。</sys:String>
+    <sys:String x:Key="StrAudio_DeviceDisconnected">音频输出设备已断开，已自动切换到系统默认设备继续播放。</sys:String>
+    <sys:String x:Key="StrAudio_PlaybackInterrupted">播放中断：{0}</sys:String>
+    <sys:String x:Key="StrAudio_DeviceUnplugged">当前音频设备已拔出，已切换至默认输出设备。</sys:String>
+    <sys:String x:Key="StrAudio_DefaultSwitched">系统默认音频输出设备已切换，已自动平滑切换设备。</sys:String>
+    <sys:String x:Key="StrAudio_DeviceWithDefault">{0} (系统默认)</sys:String>
+
+    <!-- MainViewModel Notifications -->
+    <sys:String x:Key="StrMsg_RestorePlaylistFailed">恢复上次播放列表失败：{0}</sys:String>
+    <sys:String x:Key="StrMsg_OpImportAudio">导入音频</sys:String>
+    <sys:String x:Key="StrMsg_OpLoadLrc">加载歌词</sys:String>
+    <sys:String x:Key="StrMsg_OpFailed">{0}失败：{1}</sys:String>
+    <sys:String x:Key="StrMsg_FileMissing">文件不存在：{0}</sys:String>
+    <sys:String x:Key="StrMsg_PlayFailed">播放失败：{0}</sys:String>
+    <sys:String x:Key="StrMsg_SwitchTrackFailed">切歌失败：{0}</sys:String>
+    <sys:String x:Key="StrMsg_FileMissingOrUnsupported">文件不存在或格式不支持：{0}</sys:String>
+    <sys:String x:Key="StrMsg_NowPlaying">当前正在播放：{0}</sys:String>
+    <sys:String x:Key="StrMsg_NextWillPlay">下一首将播放：{0}</sys:String>
+    <sys:String x:Key="StrMsg_SeekFailed">进度跳转失败：{0}</sys:String>
+    <sys:String x:Key="StrMsg_ControlFailed">播放控制失败：{0}</sys:String>
+    <sys:String x:Key="StrMsg_TrackStateFailed">切歌状态更新失败：{0}</sys:String>
+    <sys:String x:Key="StrMsg_QueueInsertFailed">队列插入失败：{0}</sys:String>
+
+    <!-- Equalizer Built-in Presets -->
+    <sys:String x:Key="StrEq_Original">原声</sys:String>
+    <sys:String x:Key="StrEq_Bass">重低音</sys:String>
+    <sys:String x:Key="StrEq_Vocal">人声</sys:String>
+    <sys:String x:Key="StrEq_Clear">清澈</sys:String>
+    <sys:String x:Key="StrEq_Cinema">影院</sys:String>
+    <sys:String x:Key="StrEq_CustomFmt">自定义{0}</sys:String>
+    <sys:String x:Key="StrEq_CustomSuffix">{0} (自定义)</sys:String>
+    <sys:String x:Key="StrEq_Title">10 段均衡器</sys:String>
+    <sys:String x:Key="StrEq_CurrentFmt">当前：{0}</sys:String>
+    <sys:String x:Key="StrEq_SavePreset">+ 存为预设</sys:String>
+    <sys:String x:Key="StrEq_DeletePreset">删除此预设</sys:String>
+
+    <!-- Library Sort & Navigation -->
+    <sys:String x:Key="StrSort_AddedDate">加入日期</sys:String>
+    <sys:String x:Key="StrSort_Duration">时间</sys:String>
+    <sys:String x:Key="StrSort_FileSize">大小</sys:String>
+    <sys:String x:Key="StrLib_Title">音乐库</sys:String>
+    <sys:String x:Key="StrLib_MyPlaylists">我的歌单</sys:String>
+    <sys:String x:Key="StrLib_TabAll">全部</sys:String>
+    <sys:String x:Key="StrLib_TabPlaylists">歌单</sys:String>
+    <sys:String x:Key="StrLib_TabArtists">歌手</sys:String>
+    <sys:String x:Key="StrLib_TabAlbums">专辑</sys:String>
+    <sys:String x:Key="StrLib_BackTip">回到唱片播放界面</sys:String>
+    <sys:String x:Key="StrLib_SearchPlaceholder">搜索歌曲 / 歌手 / 专辑</sys:String>
+    <sys:String x:Key="StrLib_Settings">设置</sys:String>
+    <sys:String x:Key="StrLib_SettingsTip">音效与设置</sys:String>
+    <sys:String x:Key="StrLib_AddFolder">+ 添加文件夹</sys:String>
+    <sys:String x:Key="StrLib_RefreshTip">重新扫描音乐文件夹</sys:String>
+    <sys:String x:Key="StrLib_PinTip">固定窗口置顶</sys:String>
+    <sys:String x:Key="StrLib_AllAlbums">← 全部专辑</sys:String>
+    <sys:String x:Key="StrLib_PlayAlbum">播放专辑</sys:String>
+    <sys:String x:Key="StrLib_SortTip">排序方式</sys:String>
+    <sys:String x:Key="StrLib_SortOrderTip">切换升序 / 降序</sys:String>
+    <sys:String x:Key="StrLib_ColSong">歌曲</sys:String>
+    <sys:String x:Key="StrLib_ColArtistAlbum">歌手与专辑</sys:String>
+    <sys:String x:Key="StrLib_ColSongArtist">歌曲 / 歌手</sys:String>
+    <sys:String x:Key="StrLib_ColDuration">时长</sys:String>
+    <sys:String x:Key="StrLib_EmptyTitle">列表里还没有歌</sys:String>
+    <sys:String x:Key="StrLib_EmptyDesc">选一个本地音乐文件夹，自动整理歌名、歌手与专辑封面</sys:String>
+    <sys:String x:Key="StrLib_ChooseMusicFolder">选择音乐文件夹</sys:String>
+    <sys:String x:Key="StrLib_LocateCurrentTip">定位到当前正在播放的歌曲</sys:String>
+
+    <!-- Library Menus & Multi-Select -->
+    <sys:String x:Key="StrMenu_PlayNow">立即播放</sys:String>
+    <sys:String x:Key="StrMenu_PlayNext">下一首播放</sys:String>
+    <sys:String x:Key="StrMenu_AddToPlaylist">添加到歌单</sys:String>
+    <sys:String x:Key="StrMenu_MultiSelect">多选</sys:String>
+    <sys:String x:Key="StrMenu_ExitMultiSelect">退出多选</sys:String>
+    <sys:String x:Key="StrMenu_DeleteSong">删除歌曲</sys:String>
+    <sys:String x:Key="StrMenu_RemoveFromPlaylist">从歌单删除</sys:String>
+    <sys:String x:Key="StrMenu_RemoveFromList">从列表删除</sys:String>
+    <sys:String x:Key="StrMenu_DeletePlaylist">删除歌单</sys:String>
+    <sys:String x:Key="StrMenu_DeleteBatchFmt">{0}（{1} 首）</sys:String>
+    <sys:String x:Key="StrLib_RemoveFromPlaylistTip">从当前歌单移除所选歌曲</sys:String>
+    <sys:String x:Key="StrLib_DeleteFromLibTip">从音乐库删除所选歌曲（不会删除本地文件）</sys:String>
+    <sys:String x:Key="StrLib_SelectAll">全选</sys:String>
+    <sys:String x:Key="StrLib_DeselectAll">取消全选</sys:String>
+    <sys:String x:Key="StrLib_AddToPlaylistDrop">加入歌单 ▾</sys:String>
+    <sys:String x:Key="StrLib_CancelMultiSelect">取消多选</sys:String>
+    <sys:String x:Key="StrLib_CancelMultiSelectTip">退出多选模式并清空已选</sys:String>
+
+    <!-- Playlists & Song Picker -->
+    <sys:String x:Key="StrPl_AddAllToQueue">加入播放队列</sys:String>
+    <sys:String x:Key="StrPl_AddAllToQueueTip">将当前歌单的全部歌曲加入播放队列</sys:String>
+    <sys:String x:Key="StrPl_AddSongs">+ 添加歌曲</sys:String>
+    <sys:String x:Key="StrPl_AddSongsTip">从音乐库快捷勾选歌曲加入当前歌单</sys:String>
+    <sys:String x:Key="StrPl_NewPlaylist">+ 新建歌单</sys:String>
+    <sys:String x:Key="StrPl_PickerTitleFmt">添加歌曲到「{0}」</sys:String>
+    <sys:String x:Key="StrPl_PickerTitleDefault">添加歌曲到歌单</sys:String>
+    <sys:String x:Key="StrPl_PickerConfirmFmt">加入歌单 ({0})</sys:String>
+    <sys:String x:Key="StrPl_PickerConfirm">加入歌单</sys:String>
+    <sys:String x:Key="StrPl_HideAdded">隐藏已加入</sys:String>
+    <sys:String x:Key="StrPl_AlreadyAdded">已加入</sys:String>
+    <sys:String x:Key="StrPl_NoMatch">没有找到匹配的歌曲</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsTitle">这个歌单还没有歌</sys:String>
+    <sys:String x:Key="StrPl_EmptyListTitle">还没有创建歌单</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsDesc">从音乐库中快捷勾选歌曲加入当前歌单</sys:String>
+    <sys:String x:Key="StrPl_EmptyListDesc">先新建一个歌单，再从音乐库中挑选喜欢的歌曲</sys:String>
+    <sys:String x:Key="StrPl_EmptySongsAction">+ 从音乐库添加歌曲</sys:String>
+    <sys:String x:Key="StrLib_InitFailed">初始化音乐库失败：{0}</sys:String>
+    <sys:String x:Key="StrLib_Scanning">正在扫描音乐文件夹...</sys:String>
+    <sys:String x:Key="StrLib_ScanningCount">正在读取封面与曲目信息... 已扫描 {0} 首</sys:String>
+    <sys:String x:Key="StrLib_RemovedFromPl">已从「{0}」删除 {1} 首歌曲</sys:String>
+    <sys:String x:Key="StrLib_RemovedFromLib">已从音乐库删除 {0} 首歌曲</sys:String>
+    <sys:String x:Key="StrLib_AddedToPl">已向「{0}」加入 {1} 首歌曲</sys:String>
+    <sys:String x:Key="StrLib_AllAlreadyInPl">所选歌曲已全部在「{0}」中</sys:String>
+    <sys:String x:Key="StrLib_PlEmptyMsg">歌单「{0}」里还没有歌曲</sys:String>
+    <sys:String x:Key="StrLib_PlNoPlayableMsg">「{0}」里还没有可播放的歌曲</sys:String>
+    <sys:String x:Key="StrLib_PlPlayingMsg">正在播放歌单「{0}」（{1} 首）</sys:String>
+    <sys:String x:Key="StrLib_PlQueuedMsg">已将歌单「{0}」的 {1} 首歌曲加入播放队列</sys:String>
+    <sys:String x:Key="StrLib_PlAllQueuedMsg">歌单「{0}」中的歌曲已全部在播放队列中</sys:String>
+    <sys:String x:Key="StrLib_EmptyPromptImport">音乐库还没有歌曲，请先点击右上角「+ 添加文件夹」导入音乐</sys:String>
+
+    <!-- Panel Window -->
+    <sys:String x:Key="StrPanel_WindowTitle">Watchi M 音效与队列</sys:String>
+    <sys:String x:Key="StrPanel_TabQueue">播放队列</sys:String>
+    <sys:String x:Key="StrPanel_TabAudio">音效与输出</sys:String>
+    <sys:String x:Key="StrPanel_TabPlayer">播放器设置</sys:String>
+    <sys:String x:Key="StrPanel_TabSoftware">软件设置</sys:String>
+    <sys:String x:Key="StrPanel_PinTip">置顶播放器窗口（仅置顶播放器，不包括快捷设置）</sys:String>
+    <sys:String x:Key="StrPanel_ClearQueue">清空队列</sys:String>
+    <sys:String x:Key="StrPanel_OpenFolder">打开所在文件夹</sys:String>
+    <sys:String x:Key="StrPanel_RemoveFromQueue">从队列移除</sys:String>
+    <sys:String x:Key="StrPanel_QueueEmptyTitle">队列里还没有歌</sys:String>
+    <sys:String x:Key="StrPanel_QueueEmptyDesc">把音乐文件或文件夹拖进来，就能立刻开始播放</sys:String>
+
+    <!-- Settings Tabs (Library) -->
+    <sys:String x:Key="StrSet_TabLibrary">音乐库设置</sys:String>
+    <sys:String x:Key="StrSet_TabPlayer">播放器设置</sys:String>
+    <sys:String x:Key="StrSet_TabSoftware">软件设置</sys:String>
+
+    <!-- Audio Output & Library Settings -->
+    <sys:String x:Key="StrSet_AudioOutput">音频输出</sys:String>
+    <sys:String x:Key="StrSet_OutputDevice">输出设备</sys:String>
+    <sys:String x:Key="StrSet_OutputMode">输出模式</sys:String>
+    <sys:String x:Key="StrSet_WasapiShared">WASAPI 共享</sys:String>
+    <sys:String x:Key="StrSet_WasapiExclusive">WASAPI 独占</sys:String>
+    <sys:String x:Key="StrSet_Crossfade">歌曲淡入淡出</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeTip">关闭时保持无缝播放（Gapless）；开启后在切歌前自动等功率交叉淡入淡出（短歌 &lt;30 秒自动跳过）</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeOff">关 (无缝)</sys:String>
+    <sys:String x:Key="StrSet_CrossfadeSec">{0:0.#} 秒</sys:String>
+    <sys:String x:Key="StrSet_Limiter">防削波限幅</sys:String>
+    <sys:String x:Key="StrSet_LimiterDesc">防止峰值过载破音与失真</sys:String>
+    <sys:String x:Key="StrSet_LimiterDescLong">自动平滑高音量或均衡器增益产生的瞬态峰值，防止削波破音与失真</sys:String>
+    <sys:String x:Key="StrSet_LimiterTip">内置前视与直流阻断限幅器，自动平滑高音量或均衡器推高产生的瞬态峰值，防止削波破音与失真</sys:String>
+    <sys:String x:Key="StrSet_AutoScaleFmt">自适应缩放：{0:0.00}x</sys:String>
+    <sys:String x:Key="StrSet_LibFontSize">音乐库字体大小</sys:String>
+    <sys:String x:Key="StrSet_LibLayout">音乐库排列</sys:String>
+    <sys:String x:Key="StrSet_LayoutSingle">单列列表</sys:String>
+    <sys:String x:Key="StrSet_LayoutTwo">双列卡片</sys:String>
+    <sys:String x:Key="StrSet_Opacity">软件透明度</sys:String>
+    <sys:String x:Key="StrSet_OpacityTip">自定义音乐库与快捷设置面板的玻璃透明度（数值越低越通透，文字与图标保持清晰）</sys:String>
+    <sys:String x:Key="StrSet_OpacitySliderTip">调节玻璃背景不透明度（35% 最通透，100% 最扎实，默认 70%）</sys:String>
+    <sys:String x:Key="StrSet_OpacityResetTip">恢复默认 70% 透明度</sys:String>
+
+    <!-- Player & Lyric Settings -->
+    <sys:String x:Key="StrSet_LyricDisplay">歌词显示</sys:String>
+    <sys:String x:Key="StrSet_ResetTypographyTip">恢复默认字体大小、歌词间距、黑边强度、3D 角度与同色背景优化</sys:String>
+    <sys:String x:Key="StrSet_DisplayMode">显示模式</sys:String>
+    <sys:String x:Key="StrSet_ModeClassic">经典</sys:String>
+    <sys:String x:Key="StrSet_ModeUltraTilt">超倾斜</sys:String>
+    <sys:String x:Key="StrSet_Mode3D">3D</sys:String>
+    <sys:String x:Key="StrSet_ModeHidden">隐藏</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngle">3D 歌词角度</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleTip">自定义 3D 透视歌词模式的倾斜角度</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleSliderTip">向右加深右侧景深，向左反向倾斜（默认 38°）</sys:String>
+    <sys:String x:Key="StrSet_Lyric3DAngleResetTip">恢复默认 38° 透视角度</sys:String>
+    <sys:String x:Key="StrSet_ContrastBoost">同色背景优化</sys:String>
+    <sys:String x:Key="StrSet_ContrastBoostTip">同色背景字体优化：提高弱化行可读性与对比度</sys:String>
+    <sys:String x:Key="StrSet_PlayerFontSize">播放器字体大小</sys:String>
+    <sys:String x:Key="StrSet_LyricSpacing">歌词上下间距</sys:String>
+    <sys:String x:Key="StrSet_LyricOutline">歌词黑边</sys:String>
+    <sys:String x:Key="StrSet_LyricOutlineTip">自定义歌词外圈黑边程度（0% 关闭，100% 最强）</sys:String>
+    <sys:String x:Key="StrSet_LyricOutlineSliderTip">调节经典、超倾斜与 3D 歌词的柔和光晕强弱（默认 12%，0% 关闭）</sys:String>
+    <sys:String x:Key="StrPreview_Line1">或许 它就这样</sys:String>
+    <sys:String x:Key="StrPreview_Line2">在风中慢慢飘远</sys:String>
+    <sys:String x:Key="StrPreview_Line3">留下温柔的旋律</sys:String>
+
+    <!-- Vinyl & 3D Model Settings -->
+    <sys:String x:Key="StrSet_VinylDisplay">黑胶显示</sys:String>
+    <sys:String x:Key="StrSet_VinylClassicTip">标准平面黑胶</sys:String>
+    <sys:String x:Key="StrSet_Vinyl3DTip">独立固定角度 3D 倾斜黑胶</sys:String>
+    <sys:String x:Key="StrSet_VinylPulse">律动</sys:String>
+    <sys:String x:Key="StrSet_VinylPulseTip">3D 倾斜并随呼吸节拍自动放大缩小</sys:String>
+    <sys:String x:Key="StrSet_VinylModel">模型</sys:String>
+    <sys:String x:Key="StrSet_VinylModelTip">使用 3D 角色模型替代黑胶（可在下方切换 大肥鱼 / miku）</sys:String>
+    <sys:String x:Key="StrSet_VinylHiddenTip">隐藏黑胶唱片，仅保留歌词与控制区</sys:String>
+    <sys:String x:Key="StrSet_3DModel">3D 模型</sys:String>
+    <sys:String x:Key="StrSet_ModelDaFeiYu">大肥鱼</sys:String>
+    <sys:String x:Key="StrSet_ModelDaFeiYuTip">切换为 大肥鱼 3D 模型</sys:String>
+    <sys:String x:Key="StrSet_ModelMikuTip">切换为 miku 3D 动画模型</sys:String>
+    <sys:String x:Key="StrSet_VinylSpeed">黑胶转速</sys:String>
+    <sys:String x:Key="StrSet_SecFmt">{0:0.#}秒</sys:String>
+    <sys:String x:Key="StrSet_DiscSize">唱片大小</sys:String>
+    <sys:String x:Key="StrSet_Spindle">中心轴孔</sys:String>
+    <sys:String x:Key="StrSet_SpindleCap">静止小圆盖</sys:String>
+    <sys:String x:Key="StrSet_SpindleHole">极简小孔</sys:String>
+    <sys:String x:Key="StrSet_SpindleHidden">隐藏轴孔</sys:String>
+    <sys:String x:Key="StrSet_SmartAvoid">智能避让</sys:String>
+    <sys:String x:Key="StrSet_SmartAvoidFull">中心复杂画面智能避让</sys:String>
+
+    <!-- Software Settings & Shader -->
+    <sys:String x:Key="StrPerf_Label">性能模式</sys:String>
+    <sys:String x:Key="StrPerf_First">性能优先</sys:String>
+    <sys:String x:Key="StrPerf_Auto">自动</sys:String>
+    <sys:String x:Key="StrPerf_PowerSaver">省电</sys:String>
+    <sys:String x:Key="StrPerf_Tip">性能优先：可见交互与播放时优先跑满当前显示器刷新率（不超上限）；自动：有余量跑满并在高负载平滑降载；省电：限制帧率并减少光效与后台消耗</sys:String>
+    <sys:String x:Key="StrSet_ShaderAccel">着色器显卡加速</sys:String>
+    <sys:String x:Key="StrSet_ShaderTip">开启后在支持的显卡上使用硬件着色器；较弱或软件设备自动简化效果，关闭则纯 CPU 渲染（0 显卡占用）</sys:String>
+    <sys:String x:Key="StrSet_ShaderDesc">电脑有余量时充分驱动前后台流畅度，窗口隐藏或静止时自动暂停渲染；系统压力升高时平稳降载，不抢占音频与鼠标操作。</sys:String>
+    <sys:String x:Key="StrShader_CpuBusy">纯 CPU · 系统 CPU {0:0}% · 节能 {1:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_Off">已关闭 · 仅 CPU 渲染（0 显卡占用）</sys:String>
+    <sys:String x:Key="StrShader_Standby">待机节能中（屏幕 {0:0}Hz · 暂停渲染）</sys:String>
+    <sys:String x:Key="StrShader_HighLoad">高压保护 · CPU {0:0}% / GPU {1:0}% · {2:0}/{3:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_Active">硬件加速 · 显卡 {0} · {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PerfActive">性能优先 · 显卡 {0} · 锁定 {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PerfGuard">性能保护降载 · CPU {0:0}% · {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_PowerActive">省电模式 · 显卡 {0} · 限帧 {1:0}/{2:0} FPS</sys:String>
+    <sys:String x:Key="StrShader_WeakDevice">简化效果模式（RenderTier {0}）· {1:0}/{2:0} FPS</sys:String>
+
+    <!-- Updates -->
+    <sys:String x:Key="StrUpd_Title">软件更新</sys:String>
+    <sys:String x:Key="StrUpd_AutoCheck">自动检查更新</sys:String>
+    <sys:String x:Key="StrUpd_AutoDownload">自动下载更新</sys:String>
+    <sys:String x:Key="StrUpd_InstallLocation">安装位置</sys:String>
+    <sys:String x:Key="StrUpd_OpenDir">打开目录</sys:String>
+    <sys:String x:Key="StrUpd_ChangeDir">更改位置</sys:String>
+    <sys:String x:Key="StrUpd_ChangeDirTip">将 Watchi M 迁移到自定义目录（保留 %AppData%\Watchi M 中的设置与歌单，仅安装版与便携版支持）</sys:String>
+    <sys:String x:Key="StrUpd_CheckNow">检查更新</sys:String>
+    <sys:String x:Key="StrUpd_Download">下载更新</sys:String>
+    <sys:String x:Key="StrUpd_CancelDownload">取消下载</sys:String>
+    <sys:String x:Key="StrUpd_RestartNow">立即重启更新</sys:String>
+    <sys:String x:Key="StrUpd_ApplyOnExit">退出时更新</sys:String>
+    <sys:String x:Key="StrUpd_Later">稍后</sys:String>
+    <sys:String x:Key="StrUpd_OpenDownloadPage">打开下载页</sys:String>
+    <sys:String x:Key="StrUpd_FooterNote">更新来源为 GitHub Releases；播放期间不会自动重启或打断音频，设置与歌单保存在 %AppData%\Watchi M。</sys:String>
+    <sys:String x:Key="StrUpd_KindInstalled">安装版</sys:String>
+    <sys:String x:Key="StrUpd_KindPortable">Velopack 便携版</sys:String>
+    <sys:String x:Key="StrUpd_KindZip">旧版 ZIP</sys:String>
+    <sys:String x:Key="StrUpd_KindDev">开发运行</sys:String>
+    <sys:String x:Key="StrUpd_Deferred">已下载新版本 {0}，已延后更新（重启不会自动安装）。</sys:String>
+    <sys:String x:Key="StrUpd_NotChecked">尚未检查更新。</sys:String>
+    <sys:String x:Key="StrUpd_Checking">正在检查更新...</sys:String>
+    <sys:String x:Key="StrUpd_PendingExit">将在退出 Watchi M 时应用更新 {0}。</sys:String>
+    <sys:String x:Key="StrUpd_PendingChoice">已下载更新 {0}，等待您的选择。</sys:String>
+    <sys:String x:Key="StrUpd_UpToDate">当前已是最新版本 ({0})。</sys:String>
+    <sys:String x:Key="StrUpd_DownloadedChoice">更新 {0} 已下载完成，请选择更新时机。</sys:String>
+    <sys:String x:Key="StrUpd_Available">发现新版本 {0}，可点击下载更新。</sys:String>
+    <sys:String x:Key="StrUpd_AvailableNotify">发现 Watchi M 新版本 {0}，可在设置中下载。</sys:String>
+    <sys:String x:Key="StrUpd_CheckFailed">检查更新失败：{0}</sys:String>
+    <sys:String x:Key="StrUpd_LastAutoFailed">上次自动检查失败（24 小时内将自动重试跳过）。</sys:String>
+    <sys:String x:Key="StrUpd_Downloading">正在下载更新 {0} ({1}%)...</sys:String>
+    <sys:String x:Key="StrUpd_DownloadDone">更新 {0} 已下载完成。播放期间不会自动重启，请选择更新时机。</sys:String>
+    <sys:String x:Key="StrUpd_DownloadDoneNotify">Watchi M 更新 {0} 已下载完成，可在设置中选择重启更新、退出时更新或稍后。</sys:String>
+    <sys:String x:Key="StrUpd_DownloadCancelled">已取消下载 {0}，可随时重新下载。</sys:String>
+    <sys:String x:Key="StrUpd_DownloadFailed">下载更新失败：{0}</sys:String>
+    <sys:String x:Key="StrUpd_AutoDownloadFailed">自动下载 {0} 失败，可在设置中重试。</sys:String>
+    <sys:String x:Key="StrUpd_ExitApplySet">将在退出 Watchi M 时应用更新 {0}（通过托盘“退出”即可生效）。</sys:String>
+    <sys:String x:Key="StrUpd_LaterSet">已选择稍后更新 {0}，即使重启也不会自动安装。</sys:String>
+    <sys:String x:Key="StrUpd_OpenBrowserFailed">无法自动打开浏览器，请访问：{0}</sys:String>
+    <sys:String x:Key="StrUpd_MigPickTitle">选择 Watchi M 的新安装位置（系统将在所选文件夹下创建或使用 WatchiM 目录）</sys:String>
+    <sys:String x:Key="StrUpd_MigCannotTitle">无法更改安装位置</sys:String>
+    <sys:String x:Key="StrUpd_MigConfirmTitle">更改安装位置</sys:String>
+    <sys:String x:Key="StrUpd_MigConfirmBody">确认将 Watchi M 迁移到以下位置？&#10;&#10;目标位置：&#10;{0}&#10;&#10;• 设置、音乐库与歌单（%AppData%\Watchi M）将完整保留&#10;• 迁移完成后将自动重启软件，并清理原安装目录</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedTitle">迁移安装位置失败</sys:String>
+    <sys:String x:Key="StrUpd_MigPickValid">请选择有效的目标文件夹。</sys:String>
+    <sys:String x:Key="StrUpd_MigUnsupported">当前运行环境不支持安装目录迁移。</sys:String>
+    <sys:String x:Key="StrUpd_MigInvalidPath">路径无效：{0}</sys:String>
+    <sys:String x:Key="StrUpd_MigSameDir">目标位置与当前安装目录相同，无需迁移。</sys:String>
+    <sys:String x:Key="StrUpd_MigNested">目标目录不能包含当前安装目录，也不能位于当前安装目录内部。</sys:String>
+    <sys:String x:Key="StrUpd_MigNonEmpty">目标目录非空，请选择空目录或上层文件夹（系统会自动新建 WatchiM 子文件夹）。</sys:String>
+    <sys:String x:Key="StrUpd_MigNotWritable">目标目录不可写：{0}</sys:String>
+    <sys:String x:Key="StrUpd_MigOnlyVpk">当前运行环境不支持更改安装位置（仅 Velopack 安装版与便携版支持）。</sys:String>
+    <sys:String x:Key="StrUpd_MigBusy">正在执行检查更新或下载操作，请稍后再试。</sys:String>
+    <sys:String x:Key="StrUpd_MigClosed">更新服务已关闭。</sys:String>
+    <sys:String x:Key="StrUpd_MigCopying">正在复制程序到 {0}...</sys:String>
+    <sys:String x:Key="StrUpd_MigMissingFiles">新目录中缺少关键程序文件，已取消迁移。</sys:String>
+    <sys:String x:Key="StrUpd_MigRestarting">文件迁移完成，正在重启并清理原目录...</sys:String>
+    <sys:String x:Key="StrUpd_MigDone">已迁移至 {0}</sys:String>
+    <sys:String x:Key="StrUpd_MigCancelled">已取消安装位置迁移。</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedFmt">迁移失败：{0}</sys:String>
+    <sys:String x:Key="StrUpd_MigFailedDetail">迁移安装位置失败：{0}</sys:String>
+    <sys:String x:Key="StrUpd_DevSkip">当前为开发运行环境，已跳过自动更新检查；可点击打开 GitHub 下载页查看发布版本。</sys:String>
+    <sys:String x:Key="StrUpd_ZipSkip">当前为旧版便携 ZIP（未由安装器托管），不支持应用内自动更新。请前往 GitHub 下载并安装一次 Setup.exe 以开启自动更新。</sys:String>
+
+    <!-- Repository & Onboarding Card -->
+    <sys:String x:Key="StrSet_RepoUrl">项目地址</sys:String>
+    <sys:String x:Key="StrSet_CopyUrl">复制地址</sys:String>
+    <sys:String x:Key="StrSet_OpenRepo">打开仓库</sys:String>
+    <sys:String x:Key="StrSet_GuideTitle">新手指引</sys:String>
+    <sys:String x:Key="StrSet_GuideDesc">分步带你熟悉音乐库、主题、音效与黑胶显示等常用操作</sys:String>
+    <sys:String x:Key="StrSet_GuideReplay">重新打开新手指引</sys:String>
+
+    <!-- Onboarding Guide Window & 14 Steps -->
+    <sys:String x:Key="StrGuide_WinTitle">Watchi M 新手指引</sys:String>
+    <sys:String x:Key="StrGuide_CloseTip">关闭指引（之后可在软件设置中重新打开）</sys:String>
+    <sys:String x:Key="StrGuide_Skip">跳过指引</sys:String>
+    <sys:String x:Key="StrGuide_Prev">上一步</sys:String>
+    <sys:String x:Key="StrGuide_Next">下一步</sys:String>
+    <sys:String x:Key="StrGuide_Done">完成</sys:String>
+
+    <sys:String x:Key="StrGuide_S1_Badge">播放器界面</sys:String>
+    <sys:String x:Key="StrGuide_S1_Title">点击黑胶进入音乐库</sys:String>
+    <sys:String x:Key="StrGuide_S1_Desc">欢迎使用 Watchi M！先点击左侧的黑胶唱片，即可打开音乐库浏览和管理你的本地歌曲。</sys:String>
+    <sys:String x:Key="StrGuide_S2_Badge">音乐库</sys:String>
+    <sys:String x:Key="StrGuide_S2_Title">导入你的音乐</sys:String>
+    <sys:String x:Key="StrGuide_S2_Desc">点击顶栏蓝色的「+ 添加文件夹」按钮，选择电脑里的音乐文件夹即可批量导入歌曲；也可以直接把音频文件拖进来。</sys:String>
+    <sys:String x:Key="StrGuide_S3_Badge">音乐库</sys:String>
+    <sys:String x:Key="StrGuide_S3_Title">切换软件主题</sys:String>
+    <sys:String x:Key="StrGuide_S3_Desc">点击顶栏的「云璃 / 墨璃」按钮，可以在浅色和深色主题之间一键切换；托盘菜单和播放器按钮也会一起跟随变化。</sys:String>
+    <sys:String x:Key="StrGuide_S4_Badge">音乐库 · 设置</sys:String>
+    <sys:String x:Key="StrGuide_S4_Title">调整音乐库排列</sys:String>
+    <sys:String x:Key="StrGuide_S4_Desc">进入「音乐库设置」后，可以在下方切换「单列列表 / 双列卡片」排列方式，也能调整字体大小和软件透明度。</sys:String>
+    <sys:String x:Key="StrGuide_S5_Badge">音乐库 · 软件设置</sys:String>
+    <sys:String x:Key="StrGuide_S5_Title">加速、更新与项目地址</sys:String>
+    <sys:String x:Key="StrGuide_S5_Desc">在「软件设置」里，你可以切换界面语言、开启/关闭「着色器显卡加速」、点击「检查更新」获取新版，还能在「项目地址」打开仓库位置。</sys:String>
+    <sys:String x:Key="StrGuide_S6_Badge">播放器界面</sys:String>
+    <sys:String x:Key="StrGuide_S6_Title">播放控制与播放模式</sys:String>
+    <sys:String x:Key="StrGuide_S6_Desc">回到播放器界面，鼠标移到歌词下方控制区即可看到：上一曲、播放 / 暂停、下一曲，以及切换「顺序播放 / 列表循环 / 单曲循环 / 随机播放」的按钮；右侧还可调音量，下方可拖动进度条。</sys:String>
+    <sys:String x:Key="StrGuide_S7_Badge">播放器界面</sys:String>
+    <sys:String x:Key="StrGuide_S7_Title">右键黑胶打开快捷选项</sys:String>
+    <sys:String x:Key="StrGuide_S7_Desc">在黑胶唱片上点击鼠标右键，可以弹出快捷菜单：切换 3D 模型、窗口置顶、隐藏歌词、最小化到托盘或退出程序。</sys:String>
+    <sys:String x:Key="StrGuide_S8_Badge">播放器界面</sys:String>
+    <sys:String x:Key="StrGuide_S8_Title">打开快捷设置</sys:String>
+    <sys:String x:Key="StrGuide_S8_Desc">点击控制区右侧的滑杆图标（或在右键菜单点「音效与设置」），就能随时打开快捷设置面板。</sys:String>
+    <sys:String x:Key="StrGuide_S9_Badge">快捷设置 · 音效与输出</sys:String>
+    <sys:String x:Key="StrGuide_S9_Title">自定义你的音效</sys:String>
+    <sys:String x:Key="StrGuide_S9_Desc">在「音效与输出」页，可以选择输出设备、切换 WASAPI 共享/独占模式，并通过 10 段均衡器和预设自定义音效。</sys:String>
+    <sys:String x:Key="StrGuide_S10_Badge">快捷设置 · 播放器设置</sys:String>
+    <sys:String x:Key="StrGuide_S10_Title">调整歌词显示与黑边</sys:String>
+    <sys:String x:Key="StrGuide_S10_Desc">在「播放器设置」的「歌词显示」卡片里，可以切换经典 / 超倾斜 / 3D / 隐藏模式，调整歌词大小、上下间距和歌词黑边。</sys:String>
+    <sys:String x:Key="StrGuide_S11_Badge">快捷设置 · 黑胶显示</sys:String>
+    <sys:String x:Key="StrGuide_S11_Title">切换黑胶显示效果</sys:String>
+    <sys:String x:Key="StrGuide_S11_Desc">往下滑到「黑胶显示」，可以把黑胶改成经典、3D 倾斜、律动效果，或者直接切换成「大肥鱼 / miku」3D 角色模型。</sys:String>
+    <sys:String x:Key="StrGuide_S12_Badge">快捷设置 · 黑胶显示</sys:String>
+    <sys:String x:Key="StrGuide_S12_Title">修改黑胶转速</sys:String>
+    <sys:String x:Key="StrGuide_S12_Desc">拖动「黑胶转速」滑杆，就能自由控制唱片每转一圈的时间，慢速优雅或动感旋转都可以。</sys:String>
+    <sys:String x:Key="StrGuide_S13_Badge">快捷设置 · 黑胶显示</sys:String>
+    <sys:String x:Key="StrGuide_S13_Title">设置黑胶中心轴孔</sys:String>
+    <sys:String x:Key="StrGuide_S13_Desc">在「中心轴孔」里可以选择「静止小圆盖 / 极简小孔 / 隐藏轴孔」，还可以开启智能避让，防止挡住封面中间的图案。</sys:String>
+    <sys:String x:Key="StrGuide_S14_Badge">播放器界面</sys:String>
+    <sys:String x:Key="StrGuide_S14_Title">滚轮缩放播放器大小</sys:String>
+    <sys:String x:Key="StrGuide_S14_Desc">最后，把鼠标放在黑胶或模型上滚动滚轮，就能随时把播放器界面放大或缩小！之后随时可以在「软件设置 → 新手指引」里重新打开本指引。</sys:String>
+
+</ResourceDictionary>

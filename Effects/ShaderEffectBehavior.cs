@@ -152,7 +152,7 @@ public static class ShaderEffectBehavior
                     ShadowDepth = 0,
                     BlurRadius = radius,
                     Opacity = intensity,
-                    RenderingBias = RenderingBias.Performance
+                    RenderingBias = RenderingBias.Quality
                 };
             }
             return;

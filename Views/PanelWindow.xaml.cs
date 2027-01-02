@@ -319,6 +319,40 @@ public partial class PanelWindow : Window
         HideWithFade();
     }
 
+    public void SetSuppressDeactivateAutoHide(bool suppress)
+    {
+        _suppressDeactivateAutoHide = suppress;
+    }
+
+    public void ScrollPlayerSettingsTo(string target)
+    {
+        if (PanelPlayerSettingsScrollViewer == null)
+            return;
+
+        if (target == "top")
+        {
+            PanelPlayerSettingsScrollViewer.ScrollToTop();
+            return;
+        }
+
+        FrameworkElement? element = target switch
+        {
+            "vinyl" => PanelVinylDisplayCard,
+            "speed" => PanelVinylSpeedRow,
+            "spindle" => PanelSpindleRow,
+            _ => null
+        };
+
+        if (element != null)
+        {
+            element.BringIntoView();
+        }
+        else
+        {
+            PanelPlayerSettingsScrollViewer.ScrollToEnd();
+        }
+    }
+
     private void OnSurfaceMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left)
@@ -333,6 +367,48 @@ public partial class PanelWindow : Window
     private void OnCloseClick(object sender, RoutedEventArgs e)
     {
         HideWithFade();
+    }
+
+    private void OnQuickPlayPlaylistClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement button)
+            return;
+
+        IReadOnlyList<CustomPlaylist> playlists = _viewModel.GetAvailablePlaylists();
+        var menu = new System.Windows.Controls.ContextMenu
+        {
+            Style = (Style)FindResource("GlowContextMenuStyle"),
+            PlacementTarget = button,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+        };
+
+        var itemStyle = (Style)FindResource("GlowMenuItemStyle");
+        if (playlists.Count == 0)
+        {
+            menu.Items.Add(new System.Windows.Controls.MenuItem
+            {
+                Header = Services.LocalizationService.Instance.GetString("StrCommon_NoCustomPlaylist"),
+                IsEnabled = false,
+                Style = itemStyle
+            });
+        }
+        else
+        {
+            foreach (CustomPlaylist playlist in playlists)
+            {
+                CustomPlaylist target = playlist;
+                var item = new System.Windows.Controls.MenuItem
+                {
+                    Header = Services.LocalizationService.Instance.Format("StrCommon_PlaylistCountItem", playlist.Name, playlist.SongPaths.Count),
+                    Style = itemStyle
+                };
+                item.Click += (_, _) => _viewModel.PlayLibraryPlaylist(target);
+                menu.Items.Add(item);
+            }
+        }
+
+        button.ContextMenu = menu;
+        menu.IsOpen = true;
     }
 
     private void OnAddFilesClick(object sender, RoutedEventArgs e)

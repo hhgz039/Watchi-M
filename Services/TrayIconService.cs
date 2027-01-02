@@ -41,25 +41,25 @@ public sealed class TrayIconService : IDisposable
         };
         _menu.Opening += (_, _) => ApplyThemeCore(_isDarkTheme);
 
-        _toggleWindowItem = new ToolStripMenuItem("显示 / 隐藏主窗口");
+        _toggleWindowItem = new ToolStripMenuItem(LocalizationService.Instance.GetString("StrTray_ToggleWindow"));
         _toggleWindowItem.Click += (_, _) => ToggleWindowRequested?.Invoke(this, EventArgs.Empty);
 
-        var openFilesItem = new ToolStripMenuItem("打开文件...");
+        var openFilesItem = new ToolStripMenuItem(LocalizationService.Instance.GetString("StrTray_OpenFiles"));
         openFilesItem.Click += (_, _) => OpenFilesRequested?.Invoke(this, EventArgs.Empty);
 
-        var openFolderItem = new ToolStripMenuItem("打开文件夹...");
+        var openFolderItem = new ToolStripMenuItem(LocalizationService.Instance.GetString("StrTray_OpenFolder"));
         openFolderItem.Click += (_, _) => OpenFolderRequested?.Invoke(this, EventArgs.Empty);
 
-        var openPanelItem = new ToolStripMenuItem("播放列表与音效浮窗");
+        var openPanelItem = new ToolStripMenuItem(LocalizationService.Instance.GetString("StrTray_OpenPanel"));
         openPanelItem.Click += (_, _) => OpenPanelRequested?.Invoke(this, EventArgs.Empty);
 
-        _topmostItem = new ToolStripMenuItem("窗口置顶");
+        _topmostItem = new ToolStripMenuItem(LocalizationService.Instance.GetString("StrTray_Topmost"));
         _topmostItem.Click += (_, _) => ToggleTopmostRequested?.Invoke(this, EventArgs.Empty);
 
-        var minimizeItem = new ToolStripMenuItem("最小化到托盘");
+        var minimizeItem = new ToolStripMenuItem(LocalizationService.Instance.GetString("StrTray_Minimize"));
         minimizeItem.Click += (_, _) => MinimizeToTrayRequested?.Invoke(this, EventArgs.Empty);
 
-        var exitItem = new ToolStripMenuItem("退出 Watchi M");
+        var exitItem = new ToolStripMenuItem(LocalizationService.Instance.GetString("StrTray_Exit"));
         exitItem.Click += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);
 
         _menu.Items.AddRange([
@@ -75,11 +75,25 @@ public sealed class TrayIconService : IDisposable
             exitItem
         ]);
 
+        LocalizationService.Instance.LanguageChanged += (_, _) =>
+        {
+            if (_disposed)
+                return;
+            var loc = LocalizationService.Instance;
+            _toggleWindowItem.Text = loc.GetString("StrTray_ToggleWindow");
+            openFilesItem.Text = loc.GetString("StrTray_OpenFiles");
+            openFolderItem.Text = loc.GetString("StrTray_OpenFolder");
+            openPanelItem.Text = loc.GetString("StrTray_OpenPanel");
+            _topmostItem.Text = loc.GetString("StrTray_Topmost");
+            minimizeItem.Text = loc.GetString("StrTray_Minimize");
+            exitItem.Text = loc.GetString("StrTray_Exit");
+        };
+
         ApplyThemeCore(isDark: false);
 
         _notifyIcon = new NotifyIcon
         {
-            Text = "Watchi M - 桌面悬浮音乐播放器",
+            Text = LocalizationService.Instance.GetString("StrApp_Tooltip"),
             Icon = LoadTrayIcon(out _fallbackHicon),
             ContextMenuStrip = _menu,
             Visible = true

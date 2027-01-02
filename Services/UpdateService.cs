@@ -123,14 +123,40 @@ public sealed class UpdateService : IDisposable
             // SetAutoApplyOnStartup(false) ensures a deferred update is never silently applied on restart.
             _downloadedAsset = pending;
             _state = UpdateState.Deferred;
-            _statusMessage = $"已下载新版本 {FormatVersion(pending.Version)}，已延后更新（重启不会自动安装）。";
+            _statusMessage = LocalizationService.Instance.Format("StrUpd_Deferred", FormatVersion(pending.Version));
             LogInfo($"Detected pending downloaded update {FormatVersion(pending.Version)} (kept deferred).");
         }
         else
         {
             _state = UpdateState.Idle;
-            _statusMessage = "尚未检查更新。";
+            _statusMessage = LocalizationService.Instance.GetString("StrUpd_NotChecked");
         }
+
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        lock (_stateLock)
+        {
+            if (_disposed)
+                return;
+
+            _statusMessage = _state switch
+            {
+                UpdateState.UnsupportedEnvironment => BuildUnsupportedMessage(_installKind),
+                UpdateState.Idle => LocalizationService.Instance.GetString("StrUpd_NotChecked"),
+                UpdateState.Checking => LocalizationService.Instance.GetString("StrUpd_Checking"),
+                UpdateState.UpToDate => LocalizationService.Instance.Format("StrUpd_UpToDate", _currentVersionText),
+                UpdateState.UpdateAvailable when _availableUpdate != null => LocalizationService.Instance.Format("StrUpd_Available", FormatVersion(_availableUpdate.TargetFullRelease.Version)),
+                UpdateState.Downloading when _availableUpdate != null => LocalizationService.Instance.Format("StrUpd_Downloading", FormatVersion(_availableUpdate.TargetFullRelease.Version), _downloadProgress),
+                UpdateState.ReadyToApply when _downloadedAsset != null => LocalizationService.Instance.Format("StrUpd_DownloadedChoice", FormatVersion(_downloadedAsset.Version)),
+                UpdateState.ScheduledOnExit when _downloadedAsset != null => LocalizationService.Instance.Format("StrUpd_PendingExit", FormatVersion(_downloadedAsset.Version)),
+                UpdateState.Deferred when _downloadedAsset != null => LocalizationService.Instance.Format("StrUpd_Deferred", FormatVersion(_downloadedAsset.Version)),
+                _ => _statusMessage
+            };
+        }
+        RaiseStateChanged();
     }
 
     public static IUpdateSource CreateProductionSource()
@@ -149,10 +175,10 @@ public sealed class UpdateService : IDisposable
 
     public string InstallKindLabel => _installKind switch
     {
-        UpdateInstallKind.VelopackInstalled => "安装版",
-        UpdateInstallKind.VelopackPortable => "Velopack 便携版",
-        UpdateInstallKind.UnmanagedZip => "旧版 ZIP",
-        _ => "开发运行"
+        UpdateInstallKind.VelopackInstalled => LocalizationService.Instance.GetString("StrUpd_KindInstalled"),
+        UpdateInstallKind.VelopackPortable => LocalizationService.Instance.GetString("StrUpd_KindPortable"),
+        UpdateInstallKind.UnmanagedZip => LocalizationService.Instance.GetString("StrUpd_KindZip"),
+        _ => LocalizationService.Instance.GetString("StrUpd_KindDev")
     };
 
     public bool AutoCheckUpdates
@@ -381,7 +407,7 @@ public sealed class UpdateService : IDisposable
         {
             // Persist attempt timestamp up front so crashes/network hangs still honor the 24h throttle.
             RecordCheckAttemptTimestamp(now);
-            SetState(UpdateState.Checking, "正在检查更新...", progress: 0);
+            SetState(UpdateState.Checking, LocalizationService.Instance.GetString("StrUpd_Checking"), progress: 0);
 
             LogInfo($"Checking updates ({(isManual ? "manual" : "auto")}, kind={_installKind}, source={DescribeSource()}).");
             UpdateInfo? found = await _updateManager.CheckForUpdatesAsync().ConfigureAwait(false);
@@ -400,13 +426,13 @@ public sealed class UpdateService : IDisposable
                     SetState(
                         _applyOnExit ? UpdateState.ScheduledOnExit : UpdateState.Deferred,
                         _applyOnExit
-                            ? $"将在退出 Watchi M 时应用更新 {FormatVersion(pending.Version)}。"
-                            : $"已下载更新 {FormatVersion(pending.Version)}，等待您的选择。",
+                            ? LocalizationService.Instance.Format("StrUpd_PendingExit", FormatVersion(pending.Version))
+                            : LocalizationService.Instance.Format("StrUpd_PendingChoice", FormatVersion(pending.Version)),
                         progress: 100);
                 }
                 else
                 {
-                    SetState(UpdateState.UpToDate, $"当前已是最新版本 ({_currentVersionText})。", progress: 0);
+                    SetState(UpdateState.UpToDate, LocalizationService.Instance.Format("StrUpd_UpToDate", _currentVersionText), progress: 0);
                 }
 
                 LogInfo("Check completed: already up to date.");
@@ -434,19 +460,19 @@ public sealed class UpdateService : IDisposable
                 {
                     keepState = _applyOnExit ? UpdateState.ScheduledOnExit : UpdateState.ReadyToApply;
                     keepMsg = _applyOnExit
-                        ? $"将在退出 Watchi M 时应用更新 {versionText}。"
-                        : $"更新 {versionText} 已下载完成，请选择更新时机。";
+                        ? LocalizationService.Instance.Format("StrUpd_PendingExit", versionText)
+                        : LocalizationService.Instance.Format("StrUpd_DownloadedChoice", versionText);
                 }
                 SetState(keepState, keepMsg, progress: 100);
                 return;
             }
 
-            SetState(UpdateState.UpdateAvailable, $"发现新版本 {versionText}，可点击下载更新。", progress: 0);
+            SetState(UpdateState.UpdateAvailable, LocalizationService.Instance.Format("StrUpd_Available", versionText), progress: 0);
             LogInfo($"Update available: {versionText} (autoDownload={autoDownload}, suppressed={suppressed}).");
 
             if (!isManual && (!autoDownload || suppressed))
             {
-                NotificationRequested?.Invoke(this, $"发现 Watchi M 新版本 {versionText}，可在设置中下载。");
+                NotificationRequested?.Invoke(this, LocalizationService.Instance.Format("StrUpd_AvailableNotify", versionText));
             }
             else if (autoDownload && !suppressed)
             {
@@ -466,7 +492,7 @@ public sealed class UpdateService : IDisposable
 
             if (isManual)
             {
-                SetState(UpdateState.Error, $"检查更新失败：{FormatShortError(ex)}", progress: 0);
+                SetState(UpdateState.Error, LocalizationService.Instance.Format("StrUpd_CheckFailed", FormatShortError(ex)), progress: 0);
             }
             else
             {
@@ -480,7 +506,7 @@ public sealed class UpdateService : IDisposable
                     else
                     {
                         _state = UpdateState.Idle;
-                        _statusMessage = "上次自动检查失败（24 小时内将自动重试跳过）。";
+                        _statusMessage = LocalizationService.Instance.GetString("StrUpd_LastAutoFailed");
                     }
                 }
                 RaiseStateChanged();
@@ -545,7 +571,7 @@ public sealed class UpdateService : IDisposable
             }
 
             linkedCts = CancellationTokenSource.CreateLinkedTokenSource(downloadCts.Token, externalToken);
-            SetState(UpdateState.Downloading, $"正在下载更新 {versionText} (0%)...", progress: 0);
+            SetState(UpdateState.Downloading, LocalizationService.Instance.Format("StrUpd_Downloading", versionText, 0), progress: 0);
             LogInfo($"Starting download for {versionText}.");
 
             await _updateManager.DownloadUpdatesAsync(
@@ -557,7 +583,7 @@ public sealed class UpdateService : IDisposable
                         return;
 
                     lastReportedProgress = clamped;
-                    SetState(UpdateState.Downloading, $"正在下载更新 {versionText} ({clamped}%)...", clamped);
+                    SetState(UpdateState.Downloading, LocalizationService.Instance.Format("StrUpd_Downloading", versionText, clamped), clamped);
                 },
                 linkedCts.Token).ConfigureAwait(false);
 
@@ -569,10 +595,10 @@ public sealed class UpdateService : IDisposable
 
             SetState(
                 UpdateState.ReadyToApply,
-                $"更新 {versionText} 已下载完成。播放期间不会自动重启，请选择更新时机。",
+                LocalizationService.Instance.Format("StrUpd_DownloadDone", versionText),
                 progress: 100);
             LogInfo($"Download completed for {versionText}.");
-            NotificationRequested?.Invoke(this, $"Watchi M 更新 {versionText} 已下载完成，可在设置中选择重启更新、退出时更新或稍后。");
+            NotificationRequested?.Invoke(this, LocalizationService.Instance.Format("StrUpd_DownloadDoneNotify", versionText));
         }
         catch (OperationCanceledException)
         {
@@ -580,7 +606,7 @@ public sealed class UpdateService : IDisposable
             {
                 _autoDownloadSuppressedVersions.Add(versionText);
             }
-            SetState(UpdateState.UpdateAvailable, $"已取消下载 {versionText}，可随时重新下载。", progress: 0);
+            SetState(UpdateState.UpdateAvailable, LocalizationService.Instance.Format("StrUpd_DownloadCancelled", versionText), progress: 0);
             LogInfo($"Download cancelled for {versionText}.");
         }
         catch (Exception ex)
@@ -590,11 +616,11 @@ public sealed class UpdateService : IDisposable
 
             if (isManual)
             {
-                SetState(UpdateState.Error, $"下载更新失败：{FormatShortError(ex)}", progress: 0);
+                SetState(UpdateState.Error, LocalizationService.Instance.Format("StrUpd_DownloadFailed", FormatShortError(ex)), progress: 0);
             }
             else
             {
-                SetState(UpdateState.UpdateAvailable, $"自动下载 {versionText} 失败，可在设置中重试。", progress: 0);
+                SetState(UpdateState.UpdateAvailable, LocalizationService.Instance.Format("StrUpd_AutoDownloadFailed", versionText), progress: 0);
             }
         }
         finally
@@ -640,7 +666,7 @@ public sealed class UpdateService : IDisposable
 
         SetState(
             UpdateState.ScheduledOnExit,
-            $"将在退出 Watchi M 时应用更新 {versionText}（通过托盘“退出”即可生效）。",
+            LocalizationService.Instance.Format("StrUpd_ExitApplySet", versionText),
             progress: 100);
         LogInfo($"User scheduled update {versionText} to apply on exit.");
     }
@@ -660,7 +686,7 @@ public sealed class UpdateService : IDisposable
 
         SetState(
             UpdateState.Deferred,
-            $"已选择稍后更新 {versionText}，即使重启也不会自动安装。",
+            LocalizationService.Instance.Format("StrUpd_LaterSet", versionText),
             progress: 100);
         LogInfo($"User deferred update {versionText}.");
     }
@@ -736,7 +762,7 @@ public sealed class UpdateService : IDisposable
         catch (Exception ex)
         {
             LogDiagnostic("OpenReleasesPage", ex);
-            SetState(State, $"无法自动打开浏览器，请访问：{ReleasesPageUrl}", DownloadProgress);
+            SetState(State, LocalizationService.Instance.Format("StrUpd_OpenBrowserFailed", ReleasesPageUrl), DownloadProgress);
         }
     }
 
@@ -772,13 +798,13 @@ public sealed class UpdateService : IDisposable
 
         if (string.IsNullOrWhiteSpace(selectedFolder))
         {
-            errorMessage = "请选择有效的目标文件夹。";
+            errorMessage = LocalizationService.Instance.GetString("StrUpd_MigPickValid");
             return false;
         }
 
         if (string.IsNullOrWhiteSpace(currentRootDir))
         {
-            errorMessage = "当前运行环境不支持安装目录迁移。";
+            errorMessage = LocalizationService.Instance.GetString("StrUpd_MigUnsupported");
             return false;
         }
 
@@ -791,7 +817,7 @@ public sealed class UpdateService : IDisposable
         }
         catch (Exception ex)
         {
-            errorMessage = $"路径无效：{ex.Message}";
+            errorMessage = LocalizationService.Instance.Format("StrUpd_MigInvalidPath", ex.Message);
             return false;
         }
 
@@ -807,19 +833,19 @@ public sealed class UpdateService : IDisposable
 
         if (string.Equals(targetDir, currentFull, StringComparison.OrdinalIgnoreCase))
         {
-            errorMessage = "目标位置与当前安装目录相同，无需迁移。";
+            errorMessage = LocalizationService.Instance.GetString("StrUpd_MigSameDir");
             return false;
         }
 
         if (IsSubPathOf(targetDir, currentFull) || IsSubPathOf(currentFull, targetDir))
         {
-            errorMessage = "目标目录不能包含当前安装目录，也不能位于当前安装目录内部。";
+            errorMessage = LocalizationService.Instance.GetString("StrUpd_MigNested");
             return false;
         }
 
         if (Directory.Exists(targetDir) && HasAnyFileSystemEntries(targetDir))
         {
-            errorMessage = "目标目录非空，请选择空目录或上层文件夹（系统会自动新建 WatchiM 子文件夹）。";
+            errorMessage = LocalizationService.Instance.GetString("StrUpd_MigNonEmpty");
             return false;
         }
 
@@ -839,7 +865,7 @@ public sealed class UpdateService : IDisposable
         }
         catch (Exception ex)
         {
-            errorMessage = $"目标目录不可写：{FormatShortError(ex)}";
+            errorMessage = LocalizationService.Instance.Format("StrUpd_MigNotWritable", FormatShortError(ex));
             return false;
         }
         finally
@@ -869,7 +895,7 @@ public sealed class UpdateService : IDisposable
     {
         if (_disposed || !CanChangeInstallLocation || ResolveRootAppDir() is not string sourceRoot)
         {
-            return (false, "当前运行环境不支持更改安装位置（仅 Velopack 安装版与便携版支持）。");
+            return (false, LocalizationService.Instance.GetString("StrUpd_MigOnlyVpk"));
         }
 
         if (!TryResolveMigrationTarget(selectedOrResolvedFolder, sourceRoot, out string targetRoot, out string validationError))
@@ -881,12 +907,12 @@ public sealed class UpdateService : IDisposable
         {
             if (!await _opLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
             {
-                return (false, "正在执行检查更新或下载操作，请稍后再试。");
+                return (false, LocalizationService.Instance.GetString("StrUpd_MigBusy"));
             }
         }
         catch (ObjectDisposedException)
         {
-            return (false, "更新服务已关闭。");
+            return (false, LocalizationService.Instance.GetString("StrUpd_MigClosed"));
         }
 
         UpdateState prevState;
@@ -902,7 +928,7 @@ public sealed class UpdateService : IDisposable
         bool targetCreatedFresh = !Directory.Exists(targetRoot);
         try
         {
-            SetState(UpdateState.Migrating, $"正在复制程序到 {targetRoot}...", progress: 0);
+            SetState(UpdateState.Migrating, LocalizationService.Instance.Format("StrUpd_MigCopying", targetRoot), progress: 0);
             LogInfo($"Starting install location migration: '{sourceRoot}' -> '{targetRoot}' (kind={_installKind}).");
 
             await Task.Run(() => CopyInstallDirectoryTree(sourceRoot, targetRoot, cancellationToken), cancellationToken)
@@ -912,7 +938,7 @@ public sealed class UpdateService : IDisposable
             string newCurrentExe = Path.Combine(targetRoot, "current", "Watchi M.exe");
             if (!File.Exists(newUpdateExe) || !File.Exists(newCurrentExe))
             {
-                throw new InvalidOperationException("新目录中缺少关键程序文件，已取消迁移。");
+                throw new InvalidOperationException(LocalizationService.Instance.GetString("StrUpd_MigMissingFiles"));
             }
 
             if (_installKind == UpdateInstallKind.VelopackInstalled)
@@ -931,7 +957,7 @@ public sealed class UpdateService : IDisposable
             string launchExe = File.Exists(stubExe) ? stubExe : newCurrentExe;
             var plan = new InstallMigrationPlan(sourceRoot, targetRoot, launchExe);
 
-            SetState(UpdateState.Migrating, "文件迁移完成，正在重启并清理原目录...", progress: 100);
+            SetState(UpdateState.Migrating, LocalizationService.Instance.GetString("StrUpd_MigRestarting"), progress: 100);
             LogInfo($"Migration copy and metadata update succeeded; relaunching '{launchExe}'.");
 
             if (launchHelperProcess)
@@ -939,20 +965,20 @@ public sealed class UpdateService : IDisposable
                 MigrationRelaunchRequested?.Invoke(this, plan);
             }
 
-            return (true, $"已迁移至 {targetRoot}");
+            return (true, LocalizationService.Instance.Format("StrUpd_MigDone", targetRoot));
         }
         catch (OperationCanceledException)
         {
             CleanupFailedMigrationTarget(targetRoot, targetCreatedFresh);
             SetState(prevState, prevMessage, prevProgress);
-            return (false, "已取消安装位置迁移。");
+            return (false, LocalizationService.Instance.GetString("StrUpd_MigCancelled"));
         }
         catch (Exception ex)
         {
             CleanupFailedMigrationTarget(targetRoot, targetCreatedFresh);
             LogDiagnostic("MigrateInstallLocation", ex);
-            SetState(prevState, $"迁移失败：{FormatShortError(ex)}", prevProgress);
-            return (false, $"迁移安装位置失败：{FormatShortError(ex)}");
+            SetState(prevState, LocalizationService.Instance.Format("StrUpd_MigFailedFmt", FormatShortError(ex)), prevProgress);
+            return (false, LocalizationService.Instance.Format("StrUpd_MigFailedDetail", FormatShortError(ex)));
         }
         finally
         {
@@ -1360,8 +1386,8 @@ public sealed class UpdateService : IDisposable
 
     private static string BuildUnsupportedMessage(UpdateInstallKind kind)
         => kind == UpdateInstallKind.Development
-            ? "当前为开发运行环境，已跳过自动更新检查；可点击打开 GitHub 下载页查看发布版本。"
-            : "当前为旧版便携 ZIP（未由安装器托管），不支持应用内自动更新。请前往 GitHub 下载并安装一次 Setup.exe 以开启自动更新。";
+            ? LocalizationService.Instance.GetString("StrUpd_DevSkip")
+            : LocalizationService.Instance.GetString("StrUpd_ZipSkip");
 
     private static string FormatShortError(Exception ex)
     {
@@ -1426,6 +1452,7 @@ public sealed class UpdateService : IDisposable
             _downloadCts = null;
         }
 
+        LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
         _opLock.Dispose();
     }
 }

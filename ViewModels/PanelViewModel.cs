@@ -20,7 +20,11 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     private readonly PlaylistService _playlistService;
     private readonly MainViewModel _mainViewModel;
     private readonly FileDialogService _fileDialogService;
+    private readonly MusicLibraryService? _libraryService;
     private bool _suppressDeviceSync;
+    private CancellationTokenSource? _outputSwitchDebounceCts;
+    private volatile bool _pendingOutputSwitchActive;
+    private AudioPipelineStatus? _lastPipelineStatus;
 
     public ObservableCollection<TrackItem> Tracks => _playlistService.Tracks;
     public MainViewModel Player => _mainViewModel;
@@ -28,6 +32,12 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     public ObservableCollection<AudioDeviceInfo> OutputDevices { get; } = [];
     public ObservableCollection<EqualizerBand> EqualizerBands { get; } = [];
     public ObservableCollection<EqualizerPreset> Presets { get; } = new(EqualizerPreset.CreateDefaults());
+
+    public IReadOnlyList<LocalizedChoice<bool>> OutputModeOptions { get; } =
+    [
+        new(false, "StrSet_WasapiShared"),
+        new(true, "StrSet_WasapiExclusive")
+    ];
 
     public double? PanelWindowLeft { get; set; }
     public double? PanelWindowTop { get; set; }
@@ -53,7 +63,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     private bool _useExclusiveMode;
 
     [ObservableProperty]
-    private string _pipelineStatusText = "待机 · WASAPI 共享";
+    private string _pipelineStatusText = LocalizationService.Instance.GetString("StrAudio_StandbyShared");
 
     [ObservableProperty]
     private bool _isEqualizerEnabled = true;
@@ -65,15 +75,25 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(CrossfadeDisplayText))]
     private double _crossfadeSeconds;
 
-    public string CrossfadeDisplayText => CrossfadeSeconds <= 0.05 ? "关 (无缝)" : $"{CrossfadeSeconds:0.#} 秒";
+    public string CrossfadeDisplayText => CrossfadeSeconds <= 0.05
+        ? LocalizationService.Instance.GetString("StrSet_CrossfadeOff")
+        : LocalizationService.Instance.Format("StrSet_CrossfadeSec", CrossfadeSeconds);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VinylSpeedText))]
     private double _vinylSecondsPerRevolution = 8.0;
 
+    public string VinylSpeedText => LocalizationService.Instance.Format("StrSet_SecFmt", VinylSecondsPerRevolution);
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActivePresetDisplayName))]
+    [NotifyPropertyChangedFor(nameof(ActivePresetLabelText))]
     private string _activePresetName = "原声";
 
-    public string TrackCountText => $"共 {Tracks.Count} 首";
+    public string ActivePresetDisplayName => EqualizerPreset.LocalizeName(ActivePresetName);
+    public string ActivePresetLabelText => LocalizationService.Instance.Format("StrEq_CurrentFmt", ActivePresetDisplayName);
+
+    public string TrackCountText => LocalizationService.Instance.Format("StrCommon_TotalSongs", Tracks.Count);
     public bool HasCurrentPlayingTrack => ResolveCurrentPlayingTrack() != null;
 
     public event EventHandler<TrackItem>? ScrollToTrackRequested;
@@ -83,12 +103,14 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         PlaylistService playlistService,
         MainViewModel mainViewModel,
         FileDialogService fileDialogService,
-        UpdateService updateService)
+        UpdateService updateService,
+        MusicLibraryService? libraryService = null)
     {
         _audioEngine = audioEngine;
         _playlistService = playlistService;
         _mainViewModel = mainViewModel;
         _fileDialogService = fileDialogService;
+        _libraryService = libraryService;
         Updates = new UpdateSettingsViewModel(updateService, fileDialogService);
 
         for (int i = 0; i < 10; i++)
@@ -105,6 +127,48 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         _playlistService.Tracks.CollectionChanged += OnTracksCollectionChanged;
         _audioEngine.PipelineStatusChanged += OnPipelineStatusChanged;
         _mainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        foreach (var opt in OutputModeOptions) opt.RefreshLabel();
+        foreach (var preset in Presets)
+        {
+            preset.NotifyDisplayNameChanged();
+        }
+        OnPropertyChanged(nameof(CrossfadeDisplayText));
+        OnPropertyChanged(nameof(VinylSpeedText));
+        OnPropertyChanged(nameof(ActivePresetDisplayName));
+        OnPropertyChanged(nameof(ActivePresetLabelText));
+        OnPropertyChanged(nameof(TrackCountText));
+        if (_lastPipelineStatus is { } st)
+        {
+            PipelineStatusText = st.Summary;
+        }
+        else
+        {
+            PipelineStatusText = LocalizationService.Instance.GetString(UseExclusiveMode ? "StrAudio_StandbyExclusive" : "StrAudio_StandbyShared");
+        }
+        string? prevDeviceId = SelectedDevice?.Id;
+        var snapshot = OutputDevices.ToList();
+        _suppressDeviceSync = true;
+        try
+        {
+            OutputDevices.Clear();
+            foreach (var d in snapshot)
+            {
+                OutputDevices.Add(d);
+            }
+            if (prevDeviceId != null)
+            {
+                SelectedDevice = OutputDevices.FirstOrDefault(d => d.Id == prevDeviceId);
+            }
+        }
+        finally
+        {
+            _suppressDeviceSync = false;
+        }
     }
 
     public void InitializeFromSettings(AppSettings settings)
@@ -225,6 +289,54 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         }
     }
 
+    public IReadOnlyList<CustomPlaylist> GetAvailablePlaylists()
+    {
+        if (_libraryService == null)
+            return Array.Empty<CustomPlaylist>();
+
+        return _libraryService.Data.Playlists.ToList();
+    }
+
+    public void PlayLibraryPlaylist(CustomPlaylist? playlist)
+    {
+        if (playlist == null || _libraryService == null)
+            return;
+
+        var songMap = new Dictionary<string, LibrarySong>(StringComparer.OrdinalIgnoreCase);
+        foreach (LibrarySong s in _libraryService.Data.Songs)
+        {
+            string normalized = s.NormalizedPath;
+            if (!string.IsNullOrEmpty(normalized))
+            {
+                songMap.TryAdd(normalized, s);
+            }
+        }
+
+        var songs = new List<LibrarySong>(playlist.SongPaths.Count);
+        foreach (string p in playlist.SongPaths)
+        {
+            if (MusicLibraryService.TryNormalizePath(p, out string normalized) &&
+                songMap.TryGetValue(normalized, out LibrarySong? matched))
+            {
+                songs.Add(matched);
+            }
+        }
+
+        if (songs.Count == 0)
+        {
+            _mainViewModel.ShowTransientNotification(LocalizationService.Instance.Format("StrLib_PlNoPlayableMsg", playlist.Name));
+            return;
+        }
+
+        _playlistService.SyncFromLibrary(songs, songs[0].FilePath);
+        TrackItem? firstTrack = _playlistService.SelectByPath(songs[0].FilePath);
+        if (firstTrack != null)
+        {
+            _mainViewModel.PlayTrack(firstTrack);
+        }
+        _mainViewModel.ShowTransientNotification(LocalizationService.Instance.Format("StrLib_PlPlayingMsg", playlist.Name, songs.Count));
+    }
+
     [RelayCommand]
     private void ClearPlaylist()
     {
@@ -250,9 +362,9 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         _ = _mainViewModel.QueueTrackNextAsync(track.FilePath).ContinueWith(
             t =>
             {
-                string msg = t.Exception?.GetBaseException().Message ?? "未知错误";
+                string msg = t.Exception?.GetBaseException().Message ?? LocalizationService.Instance.GetString("StrCommon_UnknownError");
                 System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-                    _mainViewModel.ShowTransientNotification($"队列插入失败：{msg}"));
+                    _mainViewModel.ShowTransientNotification(LocalizationService.Instance.Format("StrMsg_QueueInsertFailed", msg)));
             },
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted,
@@ -381,18 +493,18 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         if (string.IsNullOrEmpty(name))
         {
             int idx = 1;
-            while (Presets.Any(p => string.Equals(p.Name, $"自定义{idx}", StringComparison.OrdinalIgnoreCase)))
+            while (Presets.Any(p => string.Equals(p.Name, LocalizationService.Instance.Format("StrEq_CustomFmt", idx), StringComparison.OrdinalIgnoreCase)))
             {
                 idx++;
             }
-            name = $"自定义{idx}";
+            name = LocalizationService.Instance.Format("StrEq_CustomFmt", idx);
         }
 
         // Prevent overwriting built-in presets
         EqualizerPreset? existing = Presets.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
         if (existing != null && !existing.IsCustom)
         {
-            name = $"{name} (自定义)";
+            name = LocalizationService.Instance.Format("StrEq_CustomSuffix", name);
             existing = Presets.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
         }
 
@@ -424,7 +536,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
 
     private void SetActivePreset(string? name)
     {
-        ActivePresetName = string.IsNullOrWhiteSpace(name) ? "未命名调音" : name;
+        ActivePresetName = string.IsNullOrWhiteSpace(name) ? LocalizationService.Instance.GetString("StrCommon_UntitledPreset") : name;
         foreach (var p in Presets)
         {
             p.IsActive = name != null && string.Equals(p.Name, name, StringComparison.Ordinal);
@@ -563,7 +675,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         if (_suppressDeviceSync || value == null)
             return;
 
-        _audioEngine.SwitchOutputConfiguration(value.Id, UseExclusiveMode);
+        ScheduleOutputSwitch(value.Id, UseExclusiveMode);
     }
 
     partial void OnUseExclusiveModeChanged(bool value)
@@ -571,7 +683,46 @@ public partial class PanelViewModel : ObservableObject, IDisposable
         if (_suppressDeviceSync)
             return;
 
-        _audioEngine.SwitchOutputConfiguration(SelectedDevice?.Id, value);
+        ScheduleOutputSwitch(SelectedDevice?.Id, value);
+    }
+
+    private void ScheduleOutputSwitch(string? deviceId, bool useExclusiveMode)
+    {
+        if (_disposed)
+            return;
+
+        _pendingOutputSwitchActive = true;
+        PipelineStatusText = LocalizationService.Instance.GetString(useExclusiveMode ? "StrAudio_SwitchingExclusive" : "StrAudio_SwitchingShared");
+
+        var cts = new CancellationTokenSource();
+        CancellationToken token = cts.Token;
+        var previous = Interlocked.Exchange(ref _outputSwitchDebounceCts, cts);
+        if (previous != null)
+        {
+            try { previous.Cancel(); } catch { }
+            previous.Dispose();
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(220, token).ConfigureAwait(false);
+                if (_disposed || token.IsCancellationRequested)
+                    return;
+
+                _pendingOutputSwitchActive = false;
+                await _audioEngine.SwitchOutputConfigurationAsync(deviceId, useExclusiveMode).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                _pendingOutputSwitchActive = false;
+                Trace.WriteLine($"[PanelViewModel] Deferred output switch failed: {ex.Message}");
+            }
+        });
     }
 
     partial void OnIsEqualizerEnabledChanged(bool value)
@@ -712,8 +863,12 @@ public partial class PanelViewModel : ObservableObject, IDisposable
 
     private void OnPipelineStatusChanged(object? sender, AudioPipelineStatus status)
     {
+        _lastPipelineStatus = status;
         Application.Current?.Dispatcher.BeginInvoke(() =>
         {
+            if (_pendingOutputSwitchActive)
+                return;
+
             // Keep radio state synchronized if WASAPI Exclusive fell back to Shared.
             if (UseExclusiveMode != _audioEngine.UseExclusiveMode)
             {
@@ -733,7 +888,7 @@ public partial class PanelViewModel : ObservableObject, IDisposable
             return;
         }
 
-        PipelineStatusText = UseExclusiveMode ? "待机 · WASAPI 独占" : "待机 · WASAPI 共享";
+        PipelineStatusText = LocalizationService.Instance.GetString(UseExclusiveMode ? "StrAudio_StandbyExclusive" : "StrAudio_StandbyShared");
     }
 
     public void Dispose()
@@ -742,6 +897,13 @@ public partial class PanelViewModel : ObservableObject, IDisposable
             return;
 
         _disposed = true;
+        CancelEqualizerPersistDebounce();
+        var switchCts = Interlocked.Exchange(ref _outputSwitchDebounceCts, null);
+        if (switchCts != null)
+        {
+            try { switchCts.Cancel(); } catch { }
+            switchCts.Dispose();
+        }
         Updates.Dispose();
         _playlistService.Tracks.CollectionChanged -= OnTracksCollectionChanged;
         _audioEngine.PipelineStatusChanged -= OnPipelineStatusChanged;

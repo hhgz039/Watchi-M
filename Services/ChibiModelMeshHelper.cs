@@ -262,14 +262,15 @@ public static class ChibiModelMeshHelper
     /// <summary>
     /// Pre-warms heavy disk & buffer parsing off the UI thread (safe to fire-and-forget at startup).
     /// </summary>
-    public static Task PrewarmModelAsync(PlayerModelKind kind) => GetOrLoadPayloadAsync(kind);
+    public static Task PrewarmModelAsync(PlayerModelKind kind, CancellationToken cancellationToken = default)
+        => GetOrLoadPayloadAsync(kind, cancellationToken);
 
     /// <summary>
     /// Loads the requested model and instantiates its WPF Visual3D hierarchy on the calling (UI) thread.
     /// </summary>
-    public static async Task<LoadedPlayerModel> LoadForViewportAsync(PlayerModelKind kind)
+    public static async Task<LoadedPlayerModel> LoadForViewportAsync(PlayerModelKind kind, CancellationToken cancellationToken = default)
     {
-        ParsedModelPayload payload = await GetOrLoadPayloadAsync(kind);
+        ParsedModelPayload payload = await GetOrLoadPayloadAsync(kind, cancellationToken);
         if (payload.FrozenStaticGroup != null)
         {
             return new LoadedPlayerModel
@@ -335,21 +336,43 @@ public static class ChibiModelMeshHelper
         return freezable;
     }
 
-    private static Task<ParsedModelPayload> GetOrLoadPayloadAsync(PlayerModelKind kind)
+    private static Task<ParsedModelPayload> GetOrLoadPayloadAsync(PlayerModelKind kind, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         lock (CacheLock)
         {
             if (CachedPayloads.TryGetValue(kind, out Task<ParsedModelPayload>? existing)
                 && existing is { IsFaulted: false, IsCanceled: false })
             {
                 TouchCacheLruLocked(kind);
-                return existing;
+                return cancellationToken.CanBeCanceled ? existing.WaitAsync(cancellationToken) : existing;
             }
 
-            Task<ParsedModelPayload> task = LoadPayloadFromDiskAsync(kind);
-            CachedPayloads[kind] = task;
-            TouchCacheLruLocked(kind);
-            EvictOverflowModelsLocked();
+            Task<ParsedModelPayload> task = LoadPayloadFromDiskAsync(kind, cancellationToken);
+            if (!cancellationToken.CanBeCanceled)
+            {
+                CachedPayloads[kind] = task;
+                TouchCacheLruLocked(kind);
+                EvictOverflowModelsLocked();
+            }
+            else
+            {
+                _ = task.ContinueWith(completed =>
+                {
+                    if (completed.IsCompletedSuccessfully)
+                    {
+                        lock (CacheLock)
+                        {
+                            if (!CachedPayloads.ContainsKey(kind))
+                            {
+                                CachedPayloads[kind] = completed;
+                                TouchCacheLruLocked(kind);
+                                EvictOverflowModelsLocked();
+                            }
+                        }
+                    }
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
             return task;
         }
     }
@@ -369,25 +392,47 @@ public static class ChibiModelMeshHelper
         }
     }
 
-    private static async Task<ParsedModelPayload> LoadPayloadFromDiskAsync(PlayerModelKind kind)
+    private static async Task<ParsedModelPayload> LoadPayloadFromDiskAsync(PlayerModelKind kind, CancellationToken cancellationToken)
     {
         string expectedName = GetPrimaryFileName(kind);
         string? modelPath = ResolveModelFilePath(kind);
         if (string.IsNullOrEmpty(modelPath))
         {
             throw new FileNotFoundException(
-                $"未找到模型文件 {expectedName}，请确保 Assets\\{expectedName} 与程序位于同一目录。",
+                LocalizationService.Instance.Format("StrModel_NotFound", expectedName),
                 expectedName);
         }
 
-        byte[] glbBytes = await File.ReadAllBytesAsync(modelPath).ConfigureAwait(false);
-        return await ParseAndBuildPayloadAsync(glbBytes).ConfigureAwait(false);
+        byte[] glbBytes = await File.ReadAllBytesAsync(modelPath, cancellationToken).ConfigureAwait(false);
+        return await ParseAndBuildPayloadAsync(glbBytes, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<ParsedModelPayload> ParseAndBuildPayloadAsync(byte[] glb)
+    private static async Task<ParsedModelPayload> ParseAndBuildPayloadAsync(byte[] glb, CancellationToken cancellationToken)
     {
-        List<PrimitiveSpec> specs = await Task.Run(() => ParseGlbSpecs(glb)).ConfigureAwait(false);
-        BuiltPrimitiveData[] built = await Task.WhenAll(specs.Select(s => BuildPrimitiveParallelAsync(glb, s))).ConfigureAwait(false);
+        int workerBudget = Math.Clamp(ShaderAccelerationService.Instance.RecommendedBackgroundParallelism, 1, 8);
+        List<PrimitiveSpec> specs = await Task.Run(() => ParseGlbSpecs(glb), cancellationToken).ConfigureAwait(false);
+        var built = new BuiltPrimitiveData[specs.Count];
+
+        // Cap concurrent primitive builders instead of spawning unbounded nested Parallel.ForEach bursts.
+        using var gate = new SemaphoreSlim(workerBudget, workerBudget);
+        Task[] tasks = new Task[specs.Count];
+        for (int i = 0; i < specs.Count; i++)
+        {
+            int idx = i;
+            tasks[idx] = Task.Run(async () =>
+            {
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    built[idx] = await BuildPrimitiveParallelAsync(glb, specs[idx], workerBudget, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }, cancellationToken);
+        }
+        await Task.WhenAll(tasks).ConfigureAwait(false);
 
         bool hasMorphs = built.Any(b => b.ActiveMorphVertices is { Length: > 0 });
         if (!hasMorphs)
@@ -609,19 +654,20 @@ public static class ChibiModelMeshHelper
         return null;
     }
 
-    private static async Task<BuiltPrimitiveData> BuildPrimitiveParallelAsync(byte[] glb, PrimitiveSpec spec)
+    private static async Task<BuiltPrimitiveData> BuildPrimitiveParallelAsync(byte[] glb, PrimitiveSpec spec, int maxDegree, CancellationToken ct)
     {
-        Task<(Point3D[] Positions, double Scale)> posTask = Task.Run(() => ReadAndNormalizePositionsParallel(glb, spec.Positions));
+        var pOpts = new ParallelOptions { MaxDegreeOfParallelism = maxDegree, CancellationToken = ct };
+        Task<(Point3D[] Positions, double Scale)> posTask = Task.Run(() => ReadAndNormalizePositionsParallel(glb, spec.Positions, pOpts), ct);
         Task<Vector3D[]?> normTask = spec.Normals.HasValue
-            ? Task.Run<Vector3D[]?>(() => ReadVec3NormalsParallel(glb, spec.Normals.Value))
+            ? Task.Run<Vector3D[]?>(() => ReadVec3NormalsParallel(glb, spec.Normals.Value, pOpts), ct)
             : Task.FromResult<Vector3D[]?>(null);
         Task<Point[]?> uvTask = spec.TexCoords.HasValue
-            ? Task.Run<Point[]?>(() => ReadVec2TexCoordsParallel(glb, spec.TexCoords.Value))
+            ? Task.Run<Point[]?>(() => ReadVec2TexCoordsParallel(glb, spec.TexCoords.Value, pOpts), ct)
             : Task.FromResult<Point[]?>(null);
         Task<int[]?> idxTask = spec.Indices.HasValue
-            ? Task.Run<int[]?>(() => ReadTriangleIndicesParallel(glb, spec.Indices.Value))
+            ? Task.Run<int[]?>(() => ReadTriangleIndicesParallel(glb, spec.Indices.Value, pOpts), ct)
             : Task.FromResult<int[]?>(null);
-        Task<Material> matTask = Task.Run(() => CreateMaterialFromSlice(glb, spec.BaseColorTexture));
+        Task<Material> matTask = Task.Run(() => CreateMaterialFromSlice(glb, spec.BaseColorTexture), ct);
 
         await Task.WhenAll(posTask, normTask, uvTask, idxTask, matTask).ConfigureAwait(false);
 
@@ -639,10 +685,10 @@ public static class ChibiModelMeshHelper
         {
             targetCount = morph.Targets.Length;
             morphIsStep = morph.IsStep;
-            Task<float[]> timesTask = Task.Run(() => ReadFloatScalars(glb, morph.InputTimes));
-            Task<float[]> weightsTask = Task.Run(() => ReadFloatScalars(glb, morph.OutputWeights));
+            Task<float[]> timesTask = Task.Run(() => ReadFloatScalars(glb, morph.InputTimes), ct);
+            Task<float[]> weightsTask = Task.Run(() => ReadFloatScalars(glb, morph.OutputWeights), ct);
             Task<(int[] Indices, float[] Deltas)> deltaTask = Task.Run(() =>
-                BuildSparseMorphTableParallel(glb, positions.Length, uniformScale, morph.Targets));
+                BuildSparseMorphTableParallel(glb, positions.Length, uniformScale, morph.Targets, pOpts), ct);
 
             await Task.WhenAll(timesTask, weightsTask, deltaTask).ConfigureAwait(false);
             float[] candidateTimes = timesTask.Result;
@@ -679,14 +725,15 @@ public static class ChibiModelMeshHelper
         byte[] glb,
         int vertexCount,
         double uniformScale,
-        AccessorSpan[] targets)
+        AccessorSpan[] targets,
+        ParallelOptions pOpts)
     {
         int targetCount = targets.Length;
         float scale = (float)uniformScale;
         var isActive = new bool[vertexCount];
 
-        // Parallel scan across vertices to identify only those moved by any morph target.
-        Parallel.ForEach(Partitioner.Create(0, vertexCount), range =>
+        // Bounded parallel scan across vertices to identify only those moved by any morph target.
+        Parallel.ForEach(Partitioner.Create(0, vertexCount), pOpts, range =>
         {
             for (int v = range.Item1; v < range.Item2; v++)
             {
@@ -724,7 +771,7 @@ public static class ChibiModelMeshHelper
 
         var packedDeltas = new float[activeCount * targetCount * 3];
         int stride = targetCount * 3;
-        Parallel.ForEach(Partitioner.Create(0, activeCount), range =>
+        Parallel.ForEach(Partitioner.Create(0, activeCount), pOpts, range =>
         {
             for (int k = range.Item1; k < range.Item2; k++)
             {
@@ -841,7 +888,7 @@ public static class ChibiModelMeshHelper
         return new AccessorSpan((int)absOffsetLong, count, stride, compType);
     }
 
-    private static (Point3D[] Positions, double Scale) ReadAndNormalizePositionsParallel(byte[] glb, AccessorSpan span)
+    private static (Point3D[] Positions, double Scale) ReadAndNormalizePositionsParallel(byte[] glb, AccessorSpan span, ParallelOptions pOpts)
     {
         int count = span.Count;
         var result = new Point3D[count];
@@ -855,6 +902,7 @@ public static class ChibiModelMeshHelper
 
         Parallel.ForEach(
             Partitioner.Create(0, count),
+            pOpts,
             () => (minX: double.PositiveInfinity, maxX: double.NegativeInfinity,
                    minY: double.PositiveInfinity, maxY: double.NegativeInfinity,
                    minZ: double.PositiveInfinity, maxZ: double.NegativeInfinity),
@@ -896,7 +944,7 @@ public static class ChibiModelMeshHelper
         double spanY = Math.Max(0.001, maxY - minY);
         double uniformScale = 2.24 / spanY;
 
-        Parallel.ForEach(Partitioner.Create(0, count), range =>
+        Parallel.ForEach(Partitioner.Create(0, count), pOpts, range =>
         {
             for (int i = range.Item1; i < range.Item2; i++)
             {
@@ -911,10 +959,10 @@ public static class ChibiModelMeshHelper
         return (result, uniformScale);
     }
 
-    private static Vector3D[] ReadVec3NormalsParallel(byte[] glb, AccessorSpan span)
+    private static Vector3D[] ReadVec3NormalsParallel(byte[] glb, AccessorSpan span, ParallelOptions pOpts)
     {
         var result = new Vector3D[span.Count];
-        Parallel.ForEach(Partitioner.Create(0, span.Count), range =>
+        Parallel.ForEach(Partitioner.Create(0, span.Count), pOpts, range =>
         {
             for (int i = range.Item1; i < range.Item2; i++)
             {
@@ -928,10 +976,10 @@ public static class ChibiModelMeshHelper
         return result;
     }
 
-    private static Point[] ReadVec2TexCoordsParallel(byte[] glb, AccessorSpan span)
+    private static Point[] ReadVec2TexCoordsParallel(byte[] glb, AccessorSpan span, ParallelOptions pOpts)
     {
         var result = new Point[span.Count];
-        Parallel.ForEach(Partitioner.Create(0, span.Count), range =>
+        Parallel.ForEach(Partitioner.Create(0, span.Count), pOpts, range =>
         {
             for (int i = range.Item1; i < range.Item2; i++)
             {
@@ -944,10 +992,10 @@ public static class ChibiModelMeshHelper
         return result;
     }
 
-    private static int[] ReadTriangleIndicesParallel(byte[] glb, AccessorSpan span)
+    private static int[] ReadTriangleIndicesParallel(byte[] glb, AccessorSpan span, ParallelOptions pOpts)
     {
         var result = new int[span.Count];
-        Parallel.ForEach(Partitioner.Create(0, span.Count), range =>
+        Parallel.ForEach(Partitioner.Create(0, span.Count), pOpts, range =>
         {
             for (int i = range.Item1; i < range.Item2; i++)
             {

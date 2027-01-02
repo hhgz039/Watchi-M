@@ -15,6 +15,7 @@ public sealed class AudioEngine : IDisposable
 {
     private readonly object _syncLock = new();
     private readonly object _seekQueueLock = new();
+    private readonly object _switchQueueLock = new();
     private readonly double[] _eqGains = new double[10];
 
     private DualSlotSampleProvider? _dualSlotProvider;
@@ -30,6 +31,17 @@ public sealed class AudioEngine : IDisposable
     private int _activeActualBits;
     private long _prepareEpoch;
     private long _loadRequestVersion;
+    private long _switchRequestVersion;
+    private int _isSwitchingOutput;
+    private string? _pendingSwitchDeviceId;
+    private bool _pendingSwitchExclusiveMode;
+    private bool _hasSwitchResumeSnapshot;
+    private string? _switchResumePath;
+    private TimeSpan _switchResumePosition;
+    private bool _switchResumeWasPlaying;
+    private int _switchResumeRate;
+    private int _switchResumeBits;
+    private bool _switchPrevExclusive;
 
     private string? _currentFilePath;
     private string? _selectedDeviceId;
@@ -476,7 +488,7 @@ public sealed class AudioEngine : IDisposable
                 if (_disposed || cancellationToken.IsCancellationRequested || requestVersion != Interlocked.Read(ref _loadRequestVersion))
                     return;
 
-                StatusMessageRaised?.Invoke(this, $"无法打开或播放该音频：{ex.Message}");
+                StatusMessageRaised?.Invoke(this, Services.LocalizationService.Instance.Format("StrAudio_OpenFailed", ex.Message));
                 return;
             }
 
@@ -605,38 +617,391 @@ public sealed class AudioEngine : IDisposable
 
     public void SwitchOutputConfiguration(string? deviceId, bool useExclusiveMode)
     {
+        _ = SwitchOutputConfigurationAsync(deviceId, useExclusiveMode);
+    }
+
+    public Task SwitchOutputConfigurationAsync(string? deviceId, bool useExclusiveMode)
+    {
         if (_disposed)
-            return;
+            return Task.CompletedTask;
 
         Interlocked.Increment(ref _loadRequestVersion);
         Interlocked.Increment(ref _prepareEpoch);
-        RunOnMta(() =>
+
+        lock (_switchQueueLock)
         {
-            lock (_syncLock)
+            _pendingSwitchDeviceId = deviceId;
+            _pendingSwitchExclusiveMode = useExclusiveMode;
+            Interlocked.Increment(ref _switchRequestVersion);
+        }
+
+        if (Interlocked.CompareExchange(ref _isSwitchingOutput, 1, 0) != 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        return Task.Run(DrainOutputSwitchQueue);
+    }
+
+    private void DrainOutputSwitchQueue()
+    {
+        try
+        {
+            while (!_disposed)
             {
-                if (_disposed)
-                    return;
-
-                _selectedDeviceId = deviceId;
-                _useExclusiveMode = useExclusiveMode;
-
-                if (_dualSlotProvider == null || string.IsNullOrWhiteSpace(_currentFilePath))
+                string? targetDeviceId;
+                bool targetExclusive;
+                long reqVersion;
+                lock (_switchQueueLock)
                 {
-                    _isExclusiveActuallyActive = false;
-                    PublishStatusLocked(null, null);
-                    return;
+                    targetDeviceId = _pendingSwitchDeviceId;
+                    targetExclusive = _pendingSwitchExclusiveMode;
+                    reqVersion = Volatile.Read(ref _switchRequestVersion);
                 }
 
-                bool wasPlaying = _wasapiOut?.PlaybackState == PlaybackState.Playing;
-                TimeSpan position = CurrentTime;
+                bool IsStale() => _disposed || Volatile.Read(ref _switchRequestVersion) != reqVersion;
 
-                string path = _currentFilePath;
-                int rate = _cachedSourceSampleRate;
-                int bits = _cachedSourceBitsPerSample;
-                ReleaseOutputAndStreamLocked();
-                InitializePipelineLocked(path, position, wasPlaying, rate, bits);
+                // Phase 1: Snapshot resume state and detach old pipeline under _syncLock (microseconds only).
+                WasapiPlayer? oldOutput = null;
+                DualSlotSampleProvider? oldDualSlot = null;
+                string? resumePath;
+                TimeSpan resumePos;
+                bool resumeWasPlaying;
+                int resumeRate;
+                int resumeBits;
+                bool prevExclusive;
+
+                lock (_syncLock)
+                {
+                    if (IsStale())
+                        continue;
+
+                    prevExclusive = _isExclusiveActuallyActive || _useExclusiveMode;
+                    _selectedDeviceId = targetDeviceId;
+                    _useExclusiveMode = targetExclusive;
+
+                    if (!_hasSwitchResumeSnapshot)
+                    {
+                        if (_dualSlotProvider != null && !string.IsNullOrWhiteSpace(_currentFilePath))
+                        {
+                            _hasSwitchResumeSnapshot = true;
+                            _switchResumePath = _currentFilePath;
+                            _switchResumePosition = CurrentTime;
+                            _switchResumeWasPlaying = _wasapiOut?.PlaybackState == PlaybackState.Playing;
+                            _switchResumeRate = _cachedSourceSampleRate;
+                            _switchResumeBits = _cachedSourceBitsPerSample;
+                            _switchPrevExclusive = prevExclusive;
+                        }
+                        else
+                        {
+                            _isExclusiveActuallyActive = false;
+                            PublishStatusLocked(null, null);
+                            lock (_switchQueueLock)
+                            {
+                                if (reqVersion == Volatile.Read(ref _switchRequestVersion))
+                                {
+                                    Interlocked.Exchange(ref _isSwitchingOutput, 0);
+                                    return;
+                                }
+                            }
+                            continue;
+                        }
+                    }
+
+                    resumePath = _switchResumePath;
+                    resumePos = _switchResumePosition;
+                    resumeWasPlaying = _switchResumeWasPlaying;
+                    resumeRate = _switchResumeRate;
+                    resumeBits = _switchResumeBits;
+                    prevExclusive = _switchPrevExclusive;
+
+                    (oldOutput, oldDualSlot) = DetachOutputAndStreamLocked();
+                    _currentFilePath = resumePath;
+                    _cachedSourceSampleRate = resumeRate;
+                    _cachedSourceBitsPerSample = resumeBits;
+                }
+
+                // Phase 2: Teardown old WASAPI player and stream OUTSIDE _syncLock with bounded timeout
+                // so a hung USB DAC PlayThread.Join() can NEVER permanently deadlock LoadAndPlay/Seek/Pause.
+                bool cleanTeardown = true;
+                if (oldOutput != null)
+                {
+                    cleanTeardown = StopAndDisposePlayerBounded(oldOutput, 1800);
+                }
+                if (oldDualSlot != null)
+                {
+                    try { oldDualSlot.Dispose(); } catch { }
+                }
+
+                if (!cleanTeardown)
+                {
+                    Trace.WriteLine("[AudioEngine] Old WasapiPlayer teardown timed out; forcing Shared mode fallback.");
+                    StatusMessageRaised?.Invoke(this, Services.LocalizationService.Instance.GetString("StrAudio_ReleaseTimeoutFallback"));
+                    targetExclusive = false;
+                    _switchPrevExclusive = false;
+                }
+
+                if (IsStale())
+                    continue;
+
+                if (string.IsNullOrWhiteSpace(resumePath))
+                {
+                    lock (_syncLock)
+                    {
+                        if (!IsStale())
+                        {
+                            _isExclusiveActuallyActive = false;
+                            PublishStatusLocked(null, null);
+                        }
+                    }
+                    lock (_switchQueueLock)
+                    {
+                        if (reqVersion == Volatile.Read(ref _switchRequestVersion))
+                        {
+                            _hasSwitchResumeSnapshot = false;
+                            _switchResumePath = null;
+                            Interlocked.Exchange(ref _isSwitchingOutput, 0);
+                            return;
+                        }
+                    }
+                    continue;
+                }
+
+                // Brief settle window when transitioning into or out of Exclusive mode so audiodg.exe / USB DAC
+                // firmware finishes releasing the endpoint before opening the next mode.
+                if (prevExclusive || targetExclusive)
+                {
+                    Thread.Sleep(80);
+                    if (IsStale())
+                        continue;
+                }
+
+                // Phase 3: Open decoder, build DSP chain, and initialize WASAPI endpoint OUTSIDE _syncLock.
+                DecodedAudioStream? decoded = null;
+                DualSlotSampleProvider? newDualSlot = null;
+                MMDevice? device = null;
+                WasapiPlayer? newOutput = null;
+                bool initSucceeded = false;
+                bool exclusiveActive = false;
+                bool effectiveExclusiveSetting = targetExclusive;
+                int actualRate = 0;
+                int actualBits = 0;
+                TimeSpan total = TimeSpan.Zero;
+                TimeSpan effectiveStart = TimeSpan.Zero;
+                EqualizerSampleProvider? eq = null;
+                SoftLimiterSampleProvider? limiter = null;
+                VolumeSampleProvider? volume = null;
+                TrackSlot? initialSlot = null;
+                string? deviceEndpointId = null;
+                string? deviceName = null;
+
+                try
+                {
+                    decoded = AudioDecoderFactory.Open(resumePath, resumeRate, resumeBits);
+                    if (IsStale())
+                        continue;
+
+                    try { total = decoded.Reader.TotalTime; } catch { }
+                    TimeSpan clampedStart = (resumePos > TimeSpan.Zero && (total <= TimeSpan.Zero || resumePos < total))
+                        ? resumePos
+                        : TimeSpan.Zero;
+                    effectiveStart = clampedStart > TimeSpan.Zero
+                        ? PrimeAndPositionStream(decoded, clampedStart)
+                        : TimeSpan.Zero;
+
+                    int engineRate = decoded.SampleProvider.WaveFormat.SampleRate > 0
+                        ? decoded.SampleProvider.WaveFormat.SampleRate
+                        : (decoded.SourceSampleRate > 0 ? decoded.SourceSampleRate : 44100);
+                    WaveFormat engineFormat = WaveFormat.CreateIeeeFloatWaveFormat(engineRate, 2);
+
+                    DualSlotSampleProvider? slotRef = null;
+                    initialSlot = new TrackSlot(
+                        resumePath,
+                        prepareToken: 0,
+                        decoded,
+                        effectiveStart,
+                        total,
+                        engineFormat,
+                        item => slotRef?.RetireFromAudioThread(item));
+                    decoded = null;
+
+                    newDualSlot = new DualSlotSampleProvider(engineFormat, initialSlot, CrossfadeSeconds, OnSlotPromotedFromAudioThread);
+                    slotRef = newDualSlot;
+                    eq = new EqualizerSampleProvider(newDualSlot, _eqGains, _isEqEnabled);
+                    limiter = new SoftLimiterSampleProvider(eq, _isSoftLimiterEnabled);
+                    volume = new VolumeSampleProvider(limiter) { Volume = _volume };
+
+                    if (IsStale())
+                        continue;
+
+                    device = WasapiDeviceEnumerator.ResolveDevice(targetDeviceId);
+                    if (device == null)
+                    {
+                        lock (_syncLock)
+                        {
+                            if (!IsStale())
+                            {
+                                _currentFilePath = null;
+                                _isExclusiveActuallyActive = false;
+                                PublishStatusLocked(null, null);
+                            }
+                        }
+                        StatusMessageRaised?.Invoke(this, Services.LocalizationService.Instance.GetString("StrAudio_NoDevice"));
+                        PlaybackStateChanged?.Invoke(this, false);
+                        lock (_switchQueueLock)
+                        {
+                            if (reqVersion == Volatile.Read(ref _switchRequestVersion))
+                            {
+                                _hasSwitchResumeSnapshot = false;
+                                _switchResumePath = null;
+                                Interlocked.Exchange(ref _isSwitchingOutput, 0);
+                                return;
+                            }
+                        }
+                        continue;
+                    }
+
+                    deviceEndpointId = device.ID;
+                    deviceName = device.FriendlyName;
+
+                    (newOutput, exclusiveActive, actualRate, actualBits, effectiveExclusiveSetting) =
+                        CreateAndInitWasapiOutCore(device, volume, initialSlot.SourceSampleRate, targetExclusive, IsStale);
+
+                    if (IsStale())
+                        continue;
+
+                    initSucceeded = true;
+                }
+                catch (Exception ex)
+                {
+                    if (!IsStale())
+                    {
+                        Trace.WriteLine($"[AudioEngine] Output switch init failed: {ex.Message}");
+                        StatusMessageRaised?.Invoke(this, Services.LocalizationService.Instance.Format("StrAudio_SwitchFailed", ex.Message));
+                        PlaybackStateChanged?.Invoke(this, false);
+                    }
+                }
+                finally
+                {
+                    if (!initSucceeded)
+                    {
+                        if (newOutput != null)
+                        {
+                            _ = StopAndDisposePlayerBounded(newOutput, 1200);
+                            newOutput = null;
+                        }
+                        if (newDualSlot != null)
+                        {
+                            try { newDualSlot.Dispose(); } catch { }
+                            newDualSlot = null;
+                        }
+                        try { decoded?.Dispose(); } catch { }
+                    }
+                    try { device?.Dispose(); } catch { }
+                }
+
+                if (!initSucceeded)
+                {
+                    if (IsStale())
+                        continue;
+
+                    lock (_switchQueueLock)
+                    {
+                        if (reqVersion == Volatile.Read(ref _switchRequestVersion))
+                        {
+                            _hasSwitchResumeSnapshot = false;
+                            _switchResumePath = null;
+                            Interlocked.Exchange(ref _isSwitchingOutput, 0);
+                            return;
+                        }
+                    }
+                    continue;
+                }
+
+                // Phase 4: Commit newly initialized pipeline under _syncLock (microseconds only).
+                bool committed = false;
+                lock (_syncLock)
+                {
+                    if (!IsStale() && newOutput != null && newDualSlot != null && initialSlot != null)
+                    {
+                        _selectedDeviceId = targetDeviceId;
+                        _useExclusiveMode = effectiveExclusiveSetting;
+                        _dualSlotProvider = newDualSlot;
+                        _cachedSourceSampleRate = initialSlot.SourceSampleRate;
+                        _cachedSourceBitsPerSample = initialSlot.SourceBitsPerSample;
+                        _equalizer = eq;
+                        _softLimiter = limiter;
+                        _volumeProvider = volume;
+                        _cachedTotalTime = total;
+                        _currentFilePath = resumePath;
+
+                        _wasapiOut = newOutput;
+                        _wasapiOut.PlaybackStopped += OnWasapiPlaybackStopped;
+                        _activeEndpointId = deviceEndpointId;
+                        _activeDeviceName = deviceName;
+                        _activeActualRate = actualRate;
+                        _activeActualBits = actualBits;
+                        _isExclusiveActuallyActive = exclusiveActive;
+                        _isLoadedCached = true;
+
+                        long hwBytesPerSec = newOutput.OutputWaveFormat?.AverageBytesPerSecond ?? 0;
+                        Interlocked.Exchange(ref _hwAvgBytesPerSec, hwBytesPerSec);
+                        Interlocked.Exchange(ref _clockAnchorMediaTicks, effectiveStart.Ticks);
+                        Interlocked.Exchange(ref _clockAnchorHwSecBits, BitConverter.DoubleToInt64Bits(0.0));
+                        Interlocked.Exchange(ref _lastReportedTimeTicks, effectiveStart.Ticks);
+                        _hwClockBroken = hwBytesPerSec <= 0;
+                        _hwClockFailCount = 0;
+
+                        PublishStatusLocked(initialSlot.CurrentStream, deviceName, actualRate, actualBits);
+
+                        if (resumeWasPlaying)
+                        {
+                            _wasapiOut.Play();
+                            _isPlayingCached = true;
+                            PlaybackStateChanged?.Invoke(this, true);
+                        }
+                        else
+                        {
+                            _isPlayingCached = false;
+                            PlaybackStateChanged?.Invoke(this, false);
+                        }
+
+                        _switchPrevExclusive = exclusiveActive || effectiveExclusiveSetting;
+                        committed = true;
+                    }
+                }
+
+                if (!committed)
+                {
+                    if (newOutput != null) _ = StopAndDisposePlayerBounded(newOutput, 1200);
+                    if (newDualSlot != null) { try { newDualSlot.Dispose(); } catch { } }
+                    continue;
+                }
+
+                // Atomically verify no newer switch arrived before relinquishing the drain worker.
+                lock (_switchQueueLock)
+                {
+                    if (reqVersion == Volatile.Read(ref _switchRequestVersion))
+                    {
+                        _hasSwitchResumeSnapshot = false;
+                        _switchResumePath = null;
+                        Interlocked.Exchange(ref _isSwitchingOutput, 0);
+                        return;
+                    }
+                }
             }
-        });
+        }
+        finally
+        {
+            lock (_switchQueueLock)
+            {
+                if (Interlocked.CompareExchange(ref _isSwitchingOutput, 0, 1) == 1)
+                {
+                    _hasSwitchResumeSnapshot = false;
+                    _switchResumePath = null;
+                }
+            }
+        }
     }
 
     public void Play()
@@ -911,9 +1276,16 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
-    private void InitializePipelineLocked(string filePath, TimeSpan startPosition, bool autoPlay, int knownSampleRate = 0, int knownBitsPerSample = 0)
+    private void InitializePipelineLocked(
+        string filePath,
+        TimeSpan startPosition,
+        bool autoPlay,
+        int knownSampleRate = 0,
+        int knownBitsPerSample = 0,
+        Func<bool>? shouldAbort = null,
+        bool preserveCurrentPathOnAbort = false)
     {
-        if (_disposed)
+        if (_disposed || shouldAbort?.Invoke() == true)
             return;
 
         DecodedAudioStream? decoded = null;
@@ -929,11 +1301,19 @@ public sealed class AudioEngine : IDisposable
             _isPlayingCached = false;
             PublishStatusLocked(null, null);
             PlaybackStateChanged?.Invoke(this, false);
-            StatusMessageRaised?.Invoke(this, $"无法打开或播放该音频：{ex.Message}");
+            StatusMessageRaised?.Invoke(this, Services.LocalizationService.Instance.Format("StrAudio_OpenFailed", ex.Message));
             return;
         }
 
-        _ = InitializePipelineWithDecodedLocked(decoded, filePath, startPosition, autoPlay, knownSampleRate, knownBitsPerSample);
+        _ = InitializePipelineWithDecodedLocked(
+            decoded,
+            filePath,
+            startPosition,
+            autoPlay,
+            knownSampleRate,
+            knownBitsPerSample,
+            shouldAbort,
+            preserveCurrentPathOnAbort);
     }
 
     private bool InitializePipelineWithDecodedLocked(
@@ -943,7 +1323,8 @@ public sealed class AudioEngine : IDisposable
         bool autoPlay,
         int knownSampleRate = 0,
         int knownBitsPerSample = 0,
-        Func<bool>? shouldAbort = null)
+        Func<bool>? shouldAbort = null,
+        bool preserveCurrentPathOnAbort = false)
     {
         if (_disposed || decoded == null || shouldAbort?.Invoke() == true)
         {
@@ -1010,7 +1391,7 @@ public sealed class AudioEngine : IDisposable
                 ReleaseOutputAndStreamLocked();
                 _currentFilePath = null;
                 PublishStatusLocked(null, null);
-                StatusMessageRaised?.Invoke(this, "未检测到可用的音频输出设备。");
+                StatusMessageRaised?.Invoke(this, Services.LocalizationService.Instance.GetString("StrAudio_NoDevice"));
                 PlaybackStateChanged?.Invoke(this, false);
                 return false;
             }
@@ -1018,7 +1399,10 @@ public sealed class AudioEngine : IDisposable
             if (_disposed || shouldAbort?.Invoke() == true)
             {
                 ReleaseOutputAndStreamLocked();
-                _currentFilePath = null;
+                if (!preserveCurrentPathOnAbort)
+                {
+                    _currentFilePath = null;
+                }
                 return false;
             }
 
@@ -1036,7 +1420,10 @@ public sealed class AudioEngine : IDisposable
             if (_disposed || shouldAbort?.Invoke() == true)
             {
                 ReleaseOutputAndStreamLocked();
-                _currentFilePath = null;
+                if (!preserveCurrentPathOnAbort)
+                {
+                    _currentFilePath = null;
+                }
                 _isExclusiveActuallyActive = false;
                 return false;
             }
@@ -1076,7 +1463,7 @@ public sealed class AudioEngine : IDisposable
             _isPlayingCached = false;
             PublishStatusLocked(null, null);
             PlaybackStateChanged?.Invoke(this, false);
-            StatusMessageRaised?.Invoke(this, $"无法打开或播放该音频：{ex.Message}");
+            StatusMessageRaised?.Invoke(this, Services.LocalizationService.Instance.Format("StrAudio_OpenFailed", ex.Message));
             return false;
         }
         finally
@@ -1091,19 +1478,41 @@ public sealed class AudioEngine : IDisposable
         ISampleProvider floatChain,
         int preferredRate)
     {
-        if (_useExclusiveMode)
+        (WasapiPlayer output, bool exclusiveActive, int actualRate, int actualBits, bool effectiveExclusive) =
+            CreateAndInitWasapiOutCore(device, floatChain, preferredRate, _useExclusiveMode, shouldAbort: null);
+        _useExclusiveMode = effectiveExclusive;
+        return (output, exclusiveActive, actualRate, actualBits);
+    }
+
+    private (WasapiPlayer Output, bool ExclusiveActive, int ActualRate, int ActualBits, bool EffectiveExclusive) CreateAndInitWasapiOutCore(
+        MMDevice device,
+        ISampleProvider floatChain,
+        int preferredRate,
+        bool requestExclusive,
+        Func<bool>? shouldAbort)
+    {
+        bool effectiveExclusive = requestExclusive;
+        if (requestExclusive)
         {
-            var exclusiveAttempt = TryInitExclusive(device, floatChain, preferredRate);
-            if (exclusiveAttempt != null)
+            if (shouldAbort?.Invoke() != true)
             {
-                return exclusiveAttempt.Value;
+                var exclusiveAttempt = TryInitExclusive(device, floatChain, preferredRate, shouldAbort);
+                if (exclusiveAttempt != null)
+                {
+                    return (exclusiveAttempt.Value.Output, exclusiveAttempt.Value.ExclusiveActive, exclusiveAttempt.Value.ActualRate, exclusiveAttempt.Value.ActualBits, true);
+                }
+            }
+
+            if (shouldAbort?.Invoke() == true)
+            {
+                throw new OperationCanceledException("Output switch superseded by a newer request.");
             }
 
             // Friendly automatic fallback to WASAPI Shared mode.
-            _useExclusiveMode = false;
+            effectiveExclusive = false;
             StatusMessageRaised?.Invoke(
                 this,
-                "WASAPI 独占模式初始化失败（设备可能正被其他应用占用或不支持该格式），已自动回退到 WASAPI 共享模式。");
+                Services.LocalizationService.Instance.GetString("StrAudio_ExclusiveFallback"));
         }
 
         // Shared mode: polling-driven scheduling matches prior useEventSync: false behavior to avoid missed OS event wakeups across Pause/Seek/Stop transitions.
@@ -1119,11 +1528,11 @@ public sealed class AudioEngine : IDisposable
             using AudioClient audioClient = device.CreateAudioClient();
             int mixRate = audioClient.MixFormat.SampleRate;
             int mixBits = audioClient.MixFormat.BitsPerSample;
-            return (sharedOut, false, mixRate, mixBits);
+            return (sharedOut, false, mixRate, mixBits, effectiveExclusive);
         }
         catch
         {
-            sharedOut.Dispose();
+            _ = StopAndDisposePlayerBounded(sharedOut, 1200);
             throw;
         }
     }
@@ -1131,69 +1540,96 @@ public sealed class AudioEngine : IDisposable
     private static (WasapiPlayer Output, bool ExclusiveActive, int ActualRate, int ActualBits)? TryInitExclusive(
         MMDevice device,
         ISampleProvider floatChain,
-        int preferredRate)
+        int preferredRate,
+        Func<bool>? shouldAbort)
     {
         int sourceRate = floatChain.WaveFormat.SampleRate;
-        using AudioClient audioClient = device.CreateAudioClient();
-        int mixRate = audioClient.MixFormat.SampleRate;
+        var supportedCandidates = new List<(IWaveProvider Provider, int Rate, int Bits)>();
 
-        // Build candidate sample rates: prefer source rate first, then device mix rate.
-        var candidateRates = new List<int> { sourceRate };
-        if (preferredRate > 0 && !candidateRates.Contains(preferredRate))
-            candidateRates.Add(preferredRate);
-        if (mixRate > 0 && !candidateRates.Contains(mixRate))
-            candidateRates.Add(mixRate);
-
-        foreach (int targetRate in candidateRates)
+        // Probe supported formats with a short-lived AudioClient and DISPOSE it BEFORE calling WasapiPlayer.Init(),
+        // avoiding double-open IAudioClient conflicts/deadlocks on strict USB DAC drivers (e.g. TANCHJIM-ONE DSP).
+        try
         {
-            ISampleProvider rateMatched = targetRate == sourceRate
-                ? floatChain
-                : new WdlResamplingSampleProvider(floatChain, targetRate);
+            using AudioClient probeClient = device.CreateAudioClient();
+            int mixRate = probeClient.MixFormat.SampleRate;
 
-            // Try 24-bit PCM -> 16-bit PCM -> 32-bit IEEE Float in order of DAC compatibility & fidelity.
-            var adapters = new Func<(IWaveProvider Provider, int Bits)>[]
-            {
-                () => (new SampleToWaveProvider24(rateMatched), 24),
-                () => (new SampleToWaveProvider16(rateMatched), 16),
-                () => (new SampleToWaveProvider(rateMatched), 32)
-            };
+            var candidateRates = new List<int> { sourceRate };
+            if (preferredRate > 0 && !candidateRates.Contains(preferredRate))
+                candidateRates.Add(preferredRate);
+            if (mixRate > 0 && !candidateRates.Contains(mixRate))
+                candidateRates.Add(mixRate);
 
-            foreach (var buildAdapter in adapters)
+            foreach (int targetRate in candidateRates)
             {
-                (IWaveProvider provider, int bits) = buildAdapter();
-                WasapiPlayer? exclusiveOut = null;
-                try
+                if (shouldAbort?.Invoke() == true)
+                    return null;
+
+                ISampleProvider rateMatched = targetRate == sourceRate
+                    ? floatChain
+                    : new WdlResamplingSampleProvider(floatChain, targetRate);
+
+                (IWaveProvider Provider, int Bits)[] candidates =
+                [
+                    (new SampleToWaveProvider24(rateMatched), 24),
+                    (new SampleToWaveProvider16(rateMatched), 16),
+                    (new SampleToWaveProvider(rateMatched), 32)
+                ];
+
+                foreach ((IWaveProvider provider, int bits) in candidates)
                 {
-                    if (!audioClient.IsFormatSupported(AudioClientShareMode.Exclusive, provider.WaveFormat))
+                    try
                     {
-                        continue;
+                        if (probeClient.IsFormatSupported(AudioClientShareMode.Exclusive, provider.WaveFormat))
+                        {
+                            supportedCandidates.Add((provider, targetRate, bits));
+                        }
                     }
+                    catch
+                    {
+                        // Ignore format probe failures on strict drivers.
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to primary adapter direct Init attempts.
+        }
 
-                    exclusiveOut = new WasapiPlayerBuilder()
-                        .WithDevice(device)
-                        .WithExclusiveMode()
-                        .WithEventSync()
-                        .WithLatency(50)
-                        .Build();
-                    exclusiveOut.Init(provider);
-                    return (exclusiveOut, true, targetRate, bits);
-                }
-                catch
-                {
-                    exclusiveOut?.Dispose();
-                }
+        foreach ((IWaveProvider provider, int targetRate, int bits) in supportedCandidates)
+        {
+            if (shouldAbort?.Invoke() == true)
+                return null;
+
+            WasapiPlayer? exclusiveOut = null;
+            try
+            {
+                exclusiveOut = new WasapiPlayerBuilder()
+                    .WithDevice(device)
+                    .WithExclusiveMode()
+                    .WithEventSync()
+                    .WithLatency(50)
+                    .Build();
+                exclusiveOut.Init(provider);
+                return (exclusiveOut, true, targetRate, bits);
+            }
+            catch
+            {
+                if (exclusiveOut != null) _ = StopAndDisposePlayerBounded(exclusiveOut, 1000);
             }
         }
 
         // Fallback explicit Init only on the primary rate for strict drivers that reject IsFormatSupported probes.
-        var primaryAdapters = new Func<(IWaveProvider Provider, int Bits)>[]
+        (IWaveProvider Provider, int Bits)[] primaryAdapters =
+        [
+            (new SampleToWaveProvider24(floatChain), 24),
+            (new SampleToWaveProvider16(floatChain), 16)
+        ];
+        foreach ((IWaveProvider provider, int bits) in primaryAdapters)
         {
-            () => (new SampleToWaveProvider24(floatChain), 24),
-            () => (new SampleToWaveProvider16(floatChain), 16)
-        };
-        foreach (var buildAdapter in primaryAdapters)
-        {
-            (IWaveProvider provider, int bits) = buildAdapter();
+            if (shouldAbort?.Invoke() == true)
+                return null;
+
             WasapiPlayer? exclusiveOut = null;
             try
             {
@@ -1208,7 +1644,7 @@ public sealed class AudioEngine : IDisposable
             }
             catch
             {
-                exclusiveOut?.Dispose();
+                if (exclusiveOut != null) _ = StopAndDisposePlayerBounded(exclusiveOut, 1000);
             }
         }
 
@@ -1293,11 +1729,11 @@ public sealed class AudioEngine : IDisposable
         {
             if (IsDeviceDisconnectException(e.Exception))
             {
-                QueueDeviceRecovery(clearExplicitDeviceIfMissing: true, resumePlayback: true, reason: "音频输出设备已断开，已自动切换到系统默认设备继续播放。");
+                QueueDeviceRecovery(clearExplicitDeviceIfMissing: true, resumePlayback: true, reason: Services.LocalizationService.Instance.GetString("StrAudio_DeviceDisconnected"));
                 return;
             }
 
-            StatusMessageRaised?.Invoke(this, $"播放中断：{e.Exception.Message}");
+            StatusMessageRaised?.Invoke(this, Services.LocalizationService.Instance.Format("StrAudio_PlaybackInterrupted", e.Exception.Message));
             return;
         }
 
@@ -1364,7 +1800,7 @@ public sealed class AudioEngine : IDisposable
             string.Equals(deviceId, _activeEndpointId, StringComparison.OrdinalIgnoreCase))
         {
             bool clearSelected = string.Equals(deviceId, _selectedDeviceId, StringComparison.OrdinalIgnoreCase);
-            QueueDeviceRecovery(clearSelected, resumePlayback: _isPlayingCached, reason: "当前音频设备已拔出，已切换至默认输出设备。");
+            QueueDeviceRecovery(clearSelected, resumePlayback: _isPlayingCached, reason: Services.LocalizationService.Instance.GetString("StrAudio_DeviceUnplugged"));
         }
     }
 
@@ -1379,7 +1815,7 @@ public sealed class AudioEngine : IDisposable
         if (!_isLoadedCached || string.Equals(defaultDeviceId, _activeEndpointId, StringComparison.OrdinalIgnoreCase))
             return;
 
-        QueueDeviceRecovery(clearExplicitDeviceIfMissing: false, resumePlayback: _isPlayingCached, reason: "系统默认音频输出设备已切换，已自动平滑切换设备。");
+        QueueDeviceRecovery(clearExplicitDeviceIfMissing: false, resumePlayback: _isPlayingCached, reason: Services.LocalizationService.Instance.GetString("StrAudio_DefaultSwitched"));
     }
 
     private void QueueDeviceRecovery(bool clearExplicitDeviceIfMissing, bool resumePlayback, string reason)
@@ -1508,7 +1944,7 @@ public sealed class AudioEngine : IDisposable
             promotedSlot.FormatTag));
     }
 
-    private void ReleaseOutputAndStreamLocked()
+    private (WasapiPlayer? OldOutput, DualSlotSampleProvider? OldDualSlot) DetachOutputAndStreamLocked()
     {
         Interlocked.Increment(ref _prepareEpoch);
         _suppressPlaybackStopped = true;
@@ -1518,38 +1954,61 @@ public sealed class AudioEngine : IDisposable
         _activeDeviceName = null;
         _activeActualRate = 0;
         _activeActualBits = 0;
+
+        WasapiPlayer? oldOutput = _wasapiOut;
+        if (oldOutput != null)
+        {
+            oldOutput.PlaybackStopped -= OnWasapiPlaybackStopped;
+            _wasapiOut = null;
+        }
+
+        DualSlotSampleProvider? oldDualSlot = _dualSlotProvider;
+        _dualSlotProvider = null;
+
+        _equalizer = null;
+        _softLimiter = null;
+        _volumeProvider = null;
+        _cachedTotalTime = TimeSpan.Zero;
+        Interlocked.Exchange(ref _hwAvgBytesPerSec, 0);
+        Interlocked.Exchange(ref _clockAnchorMediaTicks, 0);
+        Interlocked.Exchange(ref _clockAnchorHwSecBits, 0);
+        Interlocked.Exchange(ref _lastReportedTimeTicks, 0);
+        Interlocked.Exchange(ref _lastObservedHwBytes, 0);
+        Interlocked.Exchange(ref _latestQueuedSeekTicks, -1);
+        _hwClockBroken = false;
+        _hwClockFailCount = 0;
+        _suppressPlaybackStopped = false;
+        return (oldOutput, oldDualSlot);
+    }
+
+    private static bool StopAndDisposePlayerBounded(WasapiPlayer output, int timeoutMs)
+    {
+        Task teardownTask = Task.Run(() =>
+        {
+            try { output.Stop(); } catch { }
+            try { output.Dispose(); } catch { }
+        });
+
         try
         {
-            if (_wasapiOut != null)
-            {
-                _wasapiOut.PlaybackStopped -= OnWasapiPlaybackStopped;
-                try { _wasapiOut.Stop(); } catch { }
-                try { _wasapiOut.Dispose(); } catch { }
-                _wasapiOut = null;
-            }
-
-            if (_dualSlotProvider != null)
-            {
-                try { _dualSlotProvider.Dispose(); } catch { }
-                _dualSlotProvider = null;
-            }
-
-            _equalizer = null;
-            _softLimiter = null;
-            _volumeProvider = null;
-            _cachedTotalTime = TimeSpan.Zero;
-            Interlocked.Exchange(ref _hwAvgBytesPerSec, 0);
-            Interlocked.Exchange(ref _clockAnchorMediaTicks, 0);
-            Interlocked.Exchange(ref _clockAnchorHwSecBits, 0);
-            Interlocked.Exchange(ref _lastReportedTimeTicks, 0);
-            Interlocked.Exchange(ref _lastObservedHwBytes, 0);
-            Interlocked.Exchange(ref _latestQueuedSeekTicks, -1);
-            _hwClockBroken = false;
-            _hwClockFailCount = 0;
+            return teardownTask.Wait(timeoutMs);
         }
-        finally
+        catch
         {
-            _suppressPlaybackStopped = false;
+            return false;
+        }
+    }
+
+    private void ReleaseOutputAndStreamLocked()
+    {
+        (WasapiPlayer? oldOutput, DualSlotSampleProvider? oldDualSlot) = DetachOutputAndStreamLocked();
+        if (oldOutput != null)
+        {
+            _ = StopAndDisposePlayerBounded(oldOutput, 1800);
+        }
+        if (oldDualSlot != null)
+        {
+            try { oldDualSlot.Dispose(); } catch { }
         }
     }
 

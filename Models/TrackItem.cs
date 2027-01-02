@@ -26,7 +26,7 @@ public partial class TrackItem : ObservableObject
             : Title;
 
     public string DisplayArtist =>
-        string.IsNullOrWhiteSpace(Artist) ? "未知艺术家" : Artist;
+        string.IsNullOrWhiteSpace(Artist) ? Services.LocalizationService.Instance.GetString("StrCommon_UnknownArtist") : Artist;
 
     public string DurationText =>
         Duration.TotalHours >= 1

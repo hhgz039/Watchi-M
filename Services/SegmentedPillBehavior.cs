@@ -18,7 +18,7 @@ namespace WatchiM.Services;
 public static class SegmentedPillBehavior
 {
     private static readonly KeySpline IosDecelSpline = CreateFrozenSpline(0.22, 1.0, 0.36, 1.0);
-    private static readonly TimeSpan SlideDuration = TimeSpan.FromMilliseconds(260);
+    private static readonly TimeSpan SlideDuration = TimeSpan.FromMilliseconds(150);
 
     public static readonly DependencyProperty IsSlideHostProperty =
         DependencyProperty.RegisterAttached(
@@ -200,9 +200,16 @@ public static class SegmentedPillBehavior
                 VerticalAlignment = VerticalAlignment.Stretch,
                 IsHitTestVisible = false,
                 Visibility = Visibility.Collapsed,
-                RenderTransform = _translate
+                RenderTransform = _translate,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    BlurRadius = 6,
+                    ShadowDepth = 1,
+                    Color = System.Windows.Media.Color.FromRgb(0x04, 0x06, 0x0B),
+                    Opacity = 0.14
+                }
             };
-            _indicator.SetResourceReference(Border.BackgroundProperty, "GlassPillActiveBrush");
+            _indicator.SetResourceReference(Border.BackgroundProperty, "SegmentActiveBrush");
             Panel.SetZIndex(_indicator, 0);
             _grid.Children.Insert(0, _indicator);
         }
@@ -292,6 +299,7 @@ public static class SegmentedPillBehavior
             if (double.IsNaN(targetX) || double.IsInfinity(targetX) || targetW <= 0)
                 return;
 
+            _indicator.CornerRadius = new CornerRadius(Math.Max(10.0, target.ActualHeight * 0.5));
             _indicator.Visibility = Visibility.Visible;
 
             bool shouldAnimate = allowAnimate && _hasPlaced && !ReferenceEquals(target, _lastRadio);

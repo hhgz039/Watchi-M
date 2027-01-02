@@ -226,6 +226,7 @@ public partial class MainWindow : Window
             RefreshDwmGlassState();
             DwmGlassHelper.ApplyTopmost(this, _viewModel.IsTopmost);
             UpdateLyrics3DGeometry();
+            UpdateLyricsUltraTiltGeometry();
             UpdateLyricDisplayMode(_viewModel.LyricDisplayMode, animate: false);
             UpdateVinylDisplayMode(_viewModel.VinylDisplayMode, animate: false);
         };
@@ -238,6 +239,7 @@ public partial class MainWindow : Window
             }
         };
 
+        IsVisibleChanged += (_, _) => SyncWindowIdleState();
         Closed += OnWindowClosed;
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -281,21 +283,55 @@ public partial class MainWindow : Window
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
-        WatchiM.Services.ShaderAccelerationService.Instance.SetUiIdle(WindowState == WindowState.Minimized || !IsVisible);
+        SyncWindowIdleState();
     }
 
-    protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
+    private void SyncWindowIdleState()
     {
-        base.OnKeyDown(e);
+        bool isIdle = WindowState == WindowState.Minimized || !IsVisible;
+        WatchiM.Services.ShaderAccelerationService.Instance.SetUiIdle(isIdle);
+        _viewModel.SetUiIdle(isIdle);
+    }
 
-        if (e.Handled || e.IsRepeat || e.Key != Key.Escape || _viewModel.IsLibraryViewOpen)
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+
+        if (e.Handled || e.IsRepeat || e.Key != Key.Escape)
             return;
 
-        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)
+        if (!_viewModel.IsLibraryViewOpen &&
+            Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)
             return;
+
+        if (HandleNavigateBack())
+        {
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseDown(e);
+
+        if (e.Handled || e.ChangedButton != MouseButton.XButton1)
+            return;
+
+        if (HandleNavigateBack())
+        {
+            e.Handled = true;
+        }
+    }
+
+    private bool HandleNavigateBack()
+    {
+        if (_viewModel.IsLibraryViewOpen)
+        {
+            return LibraryViewControl.TryNavigateBack();
+        }
 
         _viewModel.MinimizeWindowCommand.Execute(null);
-        e.Handled = true;
+        return true;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -488,9 +524,12 @@ public partial class MainWindow : Window
         {
             ApplyLiveLyrics3DAngle();
         }
-        else if (e.PropertyName == nameof(MainViewModel.LyricAreaFixedHeight) && _viewModel.IsPerspective3DLyricsMode)
+        else if (e.PropertyName == nameof(MainViewModel.LyricAreaFixedHeight))
         {
-            UpdateLyrics3DGeometry();
+            if (_viewModel.IsPerspective3DLyricsMode)
+                UpdateLyrics3DGeometry();
+            else if (_viewModel.IsUltraTilt3DLyricsMode)
+                UpdateLyricsUltraTiltGeometry();
         }
         else if (e.PropertyName == nameof(MainViewModel.VinylDisplayMode))
         {
@@ -683,6 +722,7 @@ public partial class MainWindow : Window
         var anim = new DoubleAnimationUsingKeyFrames();
         anim.KeyFrames.Add(new DiscreteDoubleKeyFrame(fromValue, KeyTime.FromTimeSpan(TimeSpan.Zero)));
         anim.KeyFrames.Add(new SplineDoubleKeyFrame(targetValue, KeyTime.FromTimeSpan(duration), IosDecelSpline));
+        WatchiM.Services.ShaderAccelerationService.ConfigureTimeline(anim);
         target.BeginAnimation(property, anim, HandoffBehavior.SnapshotAndReplace);
     }
 
@@ -821,6 +861,28 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnLyricsUltraTiltViewportSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateLyricsUltraTiltGeometry();
+    }
+
+    private void OnLyricsUltraTiltViewportIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (LyricsUltraTiltViewport.IsVisible)
+        {
+            UpdateLyricsUltraTiltGeometry();
+        }
+    }
+
+    private void UpdateLyricsUltraTiltGeometry()
+    {
+        double w = LyricsUltraTiltViewport.ActualWidth > 0 ? LyricsUltraTiltViewport.ActualWidth : 492.0;
+        double h = LyricsUltraTiltViewport.ActualHeight > 0 ? LyricsUltraTiltViewport.ActualHeight : _viewModel.LyricAreaFixedHeight;
+        (MeshGeometry3D mesh, Point3D camPos) = Lyrics3DMeshHelper.BuildFlatGeometry(w, h);
+        LyricsUltraTiltVisual3D.Geometry = mesh;
+        LyricsUltraTiltCamera.Position = camPos;
+    }
+
     private void UpdateLyrics3DGeometry()
     {
         double w = Lyrics3DViewport.ActualWidth > 0 ? Lyrics3DViewport.ActualWidth : 492.0;
@@ -861,6 +923,10 @@ public partial class MainWindow : Window
         if (targetMode == LyricDisplayMode.Perspective3D)
         {
             UpdateLyrics3DGeometry();
+        }
+        else if (targetMode == LyricDisplayMode.UltraTilt3D)
+        {
+            UpdateLyricsUltraTiltGeometry();
         }
 
         if (!animate)
@@ -1699,6 +1765,72 @@ public partial class MainWindow : Window
         AnimateReveal(CaptionButtonsBar, reveal: false, durationMs: 260);
     }
 
+    private bool _forceShowControls;
+
+    public Rect? GetControlButtonsBoundsInDip()
+    {
+        try
+        {
+            if (!IsLoaded || !IsVisible || ControlHotZone.ActualWidth < 1 || ControlHotZone.ActualHeight < 1)
+                return null;
+
+            PresentationSource? source = PresentationSource.FromVisual(this);
+            if (source?.CompositionTarget == null)
+                return null;
+
+            System.Windows.Point topLeftScreen = ControlHotZone.PointToScreen(new System.Windows.Point(0, 0));
+            System.Windows.Point bottomRightScreen = ControlHotZone.PointToScreen(new System.Windows.Point(ControlHotZone.ActualWidth, ControlHotZone.ActualHeight));
+            Matrix fromDevice = source.CompositionTarget.TransformFromDevice;
+            System.Windows.Point tl = fromDevice.Transform(topLeftScreen);
+            System.Windows.Point br = fromDevice.Transform(bottomRightScreen);
+            return new Rect(tl, br);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public Rect? GetVinylBoundsInDip()
+    {
+        try
+        {
+            if (!IsLoaded || !IsVisible || VinylHost.ActualWidth < 1 || VinylHost.ActualHeight < 1)
+                return null;
+
+            PresentationSource? source = PresentationSource.FromVisual(this);
+            if (source?.CompositionTarget == null)
+                return null;
+
+            System.Windows.Point topLeftScreen = VinylHost.PointToScreen(new System.Windows.Point(0, 0));
+            System.Windows.Point bottomRightScreen = VinylHost.PointToScreen(new System.Windows.Point(VinylHost.ActualWidth, VinylHost.ActualHeight));
+            Matrix fromDevice = source.CompositionTarget.TransformFromDevice;
+            System.Windows.Point tl = fromDevice.Transform(topLeftScreen);
+            System.Windows.Point br = fromDevice.Transform(bottomRightScreen);
+            return new Rect(tl, br);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public void SetForceShowControls(bool show)
+    {
+        if (_forceShowControls == show)
+            return;
+
+        _forceShowControls = show;
+        if (show)
+        {
+            AnimateReveal(ControlButtonsPanel, reveal: true, durationMs: 180);
+        }
+        else if (!ControlHotZone.IsMouseOver && !_viewModel.IsVolumePopupOpen && !_isDraggingProgress)
+        {
+            AnimateReveal(ControlButtonsPanel, reveal: false, durationMs: 260);
+        }
+    }
+
     private void OnControlZoneMouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
         AnimateReveal(ControlButtonsPanel, reveal: true, durationMs: 180);
@@ -1706,7 +1838,7 @@ public partial class MainWindow : Window
 
     private void OnControlZoneMouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (_viewModel.IsVolumePopupOpen || _isDraggingProgress)
+        if (_forceShowControls || _viewModel.IsVolumePopupOpen || _isDraggingProgress)
             return;
 
         AnimateReveal(ControlButtonsPanel, reveal: false, durationMs: 260);
@@ -1714,7 +1846,7 @@ public partial class MainWindow : Window
 
     private void OnVolumePopupClosed(object? sender, EventArgs e)
     {
-        if (!ControlHotZone.IsMouseOver)
+        if (!_forceShowControls && !ControlHotZone.IsMouseOver)
         {
             AnimateReveal(ControlButtonsPanel, reveal: false, durationMs: 260);
         }
